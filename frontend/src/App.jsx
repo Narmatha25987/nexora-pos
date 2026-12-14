@@ -1,0 +1,443 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle,
+  InputAdornment, Paper, Snackbar, Stack, TextField, Typography,
+} from '@mui/material';
+import SearchIcon from '@mui/icons-material/Search';
+import PrintIcon from '@mui/icons-material/Print';
+import SoupKitchenIcon from '@mui/icons-material/SoupKitchen';
+import BlockIcon from '@mui/icons-material/Block';
+import PercentIcon from '@mui/icons-material/Percent';
+import NoteAltIcon from '@mui/icons-material/NoteAlt';
+import SellIcon from '@mui/icons-material/Sell';
+import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
+import { api } from './api.js';
+import CartPanel from './components/CartPanel.jsx';
+import CustomerDialog from './components/CustomerDialog.jsx';
+import PaymentDialog from './components/PaymentDialog.jsx';
+import Receipt from './components/Receipt.jsx';
+import TableGrid from './components/TableGrid.jsx';
+import CustomizeDrawer from './components/CustomizeDrawer.jsx';
+import KitchenTicket from './components/KitchenTicket.jsx';
+import OrdersView from './components/OrdersView.jsx';
+import ProductTile from './components/ProductTile.jsx';
+import { cartTotals, customize, defaultQuantities, soldOut } from './pricing.js';
+
+const NAV = ['Home', 'Orders', 'Tables', 'Customers', 'Inventory', 'Reports', 'Sync'];
+const READY_NAV = ['Home', 'Orders', 'Tables'];
+
+// Stays mounted while the master screens are open, so the current order is not lost.
+export default function App({ active }) {
+  const [menu, setMenu] = useState(null);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [view, setView] = useState('Home');
+  const [categoryId, setCategoryId] = useState(null);
+  const [search, setSearch] = useState('');
+  const [lines, setLines] = useState([]);
+  const [discountPercent, setDiscountPercent] = useState(0);
+  const [note, setNote] = useState('');
+  const [orderType, setOrderType] = useState('DINE_IN');
+  const [tableNo, setTableNo] = useState('');
+  const [sent, setSent] = useState(null); // the saved order once it has gone to the kitchen
+  const [sending, setSending] = useState(false);
+  const [orders, setOrders] = useState([]);
+  const [drawer, setDrawer] = useState(null); // { product, line? }
+  const [dialog, setDialog] = useState(null); // { type: 'discount' | 'note' | 'void', value }
+  const [ticket, setTicket] = useState(null);
+  const [customer, setCustomer] = useState(null);
+  const [heldId, setHeldId] = useState(null); // set while a resumed held order is on screen
+  const [picker, setPicker] = useState(null); // 'table' | 'customer'
+  const [paying, setPaying] = useState(false);
+  const [amending, setAmending] = useState(null); // the sent order being changed
+  const [bill, setBill] = useState(null);
+  const [orderFilter, setOrderFilter] = useState('Kitchen');
+  const nextKey = useRef(1);
+
+  const load = () => {
+    setError('');
+    api('/api/menu').then(setMenu).catch((e) => setError(e.message));
+  };
+  // Reload on return so recipe changes show at once.
+  useEffect(() => { if (active) load(); }, [active]);
+
+  const loadOrders = useCallback(() => {
+    api('/api/orders').then((list) => {
+      setOrders(list);
+      setSent((current) => (current ? list.find((o) => o.id === current.id) || current : null));
+    }).catch((e) => setMessage(e.message));
+  }, []);
+  // Kitchen status is refreshed while it matters.
+  useEffect(() => {
+    loadOrders(); // once at start too, for the held count and table status
+    if (view === 'Home' && !sent) return undefined;
+    const timer = setInterval(loadOrders, 8000);
+    return () => clearInterval(timer);
+  }, [view, sent?.id, loadOrders]);
+
+  useEffect(() => { if (ticket || bill) window.print(); }, [ticket, bill]);
+  // Only one thing is on paper at a time.
+  const printKot = (order) => { setBill(null); setTicket({ ...order }); };
+  const printBill = (order) => { setTicket(null); setBill({ ...order }); };
+
+  const allProducts = menu?.categories.flatMap((c) => c.products) || [];
+
+  const addLine = (product, { quantities = defaultQuantities(product.recipe), instructions = '' } = {}) => {
+    const signature = JSON.stringify([product.id, customize(product.price, product.recipe, quantities, menu.settings.decimals).changes, instructions]);
+    const { changes, unitPrice } = customize(product.price, product.recipe, quantities, menu.settings.decimals);
+    const key = nextKey.current++;
+    setLines((prev) => (prev.some((l) => l.signature === signature)
+      ? prev.map((l) => (l.signature === signature ? { ...l, qty: l.qty + 1 } : l))
+      : [...prev, { key, signature, productId: product.id, name: product.name, qty: 1, quantities, instructions, changes, unitPrice, customizable: product.recipe.length > 0 }]));
+  };
+
+  const pick = (product) => {
+    if (sent) { setMessage('This order is already in the kitchen. Tap "+ New" to start another.'); return; }
+    if (soldOut(product.recipe)) { setMessage(`${product.name} is sold out.`); return; }
+    if (product.recipe.length) setDrawer({ product });
+    else addLine(product);
+  };
+
+  const saveDrawer = (choice) => {
+    const { product, line } = drawer;
+    if (!line) addLine(product, choice);
+    else {
+      const { changes, unitPrice } = customize(product.price, product.recipe, choice.quantities, menu.settings.decimals);
+      const signature = JSON.stringify([product.id, changes, choice.instructions]);
+      setLines((prev) => prev.map((l) => (l.key === line.key ? { ...l, ...choice, changes, unitPrice, signature } : l)));
+    }
+    setDrawer(null);
+  };
+
+  // A barcode scanner types the code and presses Enter.
+  const scan = (code) => {
+    const value = code.trim().toLowerCase();
+    if (!value) return false;
+    const product = allProducts.find((p) => p.barcode?.toLowerCase() === value || p.sku.toLowerCase() === value);
+    if (product) { setView('Home'); pick(product); }
+    return Boolean(product);
+  };
+  const scanRef = useRef(scan);
+  scanRef.current = scan;
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  useEffect(() => {
+    let buffer = '';
+    let last = 0;
+    const onKey = (e) => {
+      if (!activeRef.current || e.target.closest('input, textarea, [role="dialog"], .MuiDrawer-root')) return;
+      if (Date.now() - last > 100) buffer = '';
+      last = Date.now();
+      if (e.key === 'Enter') {
+        if (buffer.length > 3) { e.preventDefault(); if (!scanRef.current(buffer)) setMessage(`No product for barcode ${buffer}`); }
+        buffer = '';
+      } else if (e.key.length === 1) buffer += e.key;
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  if (error) return <Box p={3}><Alert severity="error" action={<Button onClick={load}>Retry</Button>}>{error}</Alert></Box>;
+  if (!menu) return <Box p={6} textAlign="center"><CircularProgress /></Box>;
+
+  const { settings } = menu;
+  const totals = sent ? sent.totals : cartTotals(lines, discountPercent, settings.taxPercent, settings.decimals);
+  const term = search.trim().toLowerCase();
+  const products = term
+    ? allProducts.filter((p) => `${p.name} ${p.sku} ${p.barcode || ''}`.toLowerCase().includes(term))
+    : menu.categories.find((c) => c.id === categoryId)?.products || allProducts;
+
+  const newOrder = () => {
+    setLines([]); setDiscountPercent(0); setNote(''); setTableNo(''); setOrderType('DINE_IN'); setSent(null); setView('Home');
+    setCustomer(null); setHeldId(null); setAmending(null);
+  };
+
+  const orderBody = (extra) => JSON.stringify({
+    type: orderType, tableNo: orderType === 'DINE_IN' ? tableNo : '', note, discountPercent, lines,
+    customerId: customer?.id, heldId, amendId: amending?.id, ...extra,
+  });
+
+  const sendToKitchen = async () => {
+    if (orderType === 'DINE_IN' && !tableNo) { setMessage('Choose a table first.'); setPicker('table'); return; }
+    setSending(true);
+    try {
+      const order = await api('/api/orders', { method: 'POST', body: orderBody() });
+      setHeldId(null);
+      setSent({ ...order, changed: Boolean(amending) });
+      setAmending(null);
+      setLines(order.lines.map((l) => ({ ...l, key: l.id })));
+      setMessage(amending ? `Order #${order.number} changed. Print the new kitchen ticket.` : `Order #${order.number} sent to the kitchen.`);
+      loadOrders();
+    } catch (e) {
+      setMessage(e.message);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const holdOrder = async () => {
+    setSending(true);
+    try {
+      const order = await api('/api/orders', { method: 'POST', body: orderBody({ hold: true }) });
+      newOrder();
+      loadOrders();
+      setMessage(`Order #${order.number} is on hold.`);
+    } catch (e) {
+      setMessage(e.message);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  // Puts a saved order back into the editable cart, repriced against today's recipes.
+  const loadIntoCart = (order) => {
+    let changed = false;
+    const restored = [];
+    for (const l of order.lines) {
+      const product = allProducts.find((p) => p.id === l.productId);
+      if (!product) { changed = true; continue; }
+      let quantities = Object.fromEntries(l.changes.map((c) => [c.recipeItemId, c.finalQty]));
+      let result;
+      try {
+        result = customize(product.price, product.recipe, quantities, menu.settings.decimals);
+      } catch {
+        // The recipe or stock changed while the order was on hold.
+        changed = true;
+        quantities = defaultQuantities(product.recipe);
+        try { result = customize(product.price, product.recipe, quantities, menu.settings.decimals); } catch { continue; }
+      }
+      restored.push({
+        key: nextKey.current++, signature: JSON.stringify([product.id, result.changes, l.instructions]), productId: product.id,
+        name: product.name, qty: l.qty, quantities, instructions: l.instructions, ...result, customizable: product.recipe.length > 0,
+      });
+    }
+    setSent(null); setLines(restored); setOrderType(order.type); setTableNo(order.tableNo || '');
+    setNote(order.note || ''); setDiscountPercent(order.discountPercent);
+    setCustomer(order.customerId ? { id: order.customerId, name: order.customerName } : null);
+    setView('Home');
+    if (changed) setMessage('Some items or ingredients are no longer as ordered. Please check the order.');
+  };
+
+  const resume = (order) => {
+    if (!sent && lines.length > 0 && heldId !== order.id) { setMessage('Hold or clear the current order first.'); return; }
+    setAmending(null); setHeldId(order.id);
+    loadIntoCart(order);
+  };
+
+  // Back to the ingredients: nothing changes in the kitchen until the change is sent or billed.
+  const changeOrder = () => {
+    setAmending(sent); setHeldId(null);
+    loadIntoCart(sent);
+  };
+  const discardChanges = () => { showOrder(amending); setAmending(null); };
+
+  const showOrder = (order) => {
+    setSent(order); setHeldId(null); setCustomer(null); setLines(order.lines.map((l) => ({ ...l, key: l.id })));
+  };
+
+  const openPayment = () => {
+    if (!sent && orderType === 'DINE_IN' && !tableNo) { setMessage('Choose a table first.'); setPicker('table'); return; }
+    setPaying(true);
+  };
+
+  const payFromOrders = (order) => {
+    if (!sent && lines.length > 0) { setMessage('Hold or clear the current order first.'); return; }
+    showOrder(order);
+    setPaying(true);
+  };
+
+  // An unsent order goes to the kitchen first, then the payment is recorded against it.
+  const pay = async ({ print, ...payment }) => {
+    setSending(true);
+    try {
+      let order = sent;
+      if (!order) {
+        order = await api('/api/orders', { method: 'POST', body: orderBody() });
+        showOrder({ ...order, changed: Boolean(amending) });
+        setAmending(null);
+      }
+      const paid = await api(`/api/orders/${order.id}/payment`, {
+        method: 'POST', body: JSON.stringify({ customerId: customer?.id, ...payment }),
+      });
+      setSent(paid);
+      setPaying(false);
+      setMessage(`Bill #${paid.number} saved.`);
+      if (print) printBill(paid);
+      loadOrders();
+    } catch (e) {
+      setMessage(e.message);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const setStatus = async (order, status) => {
+    try {
+      const updated = await api(`/api/orders/${order.id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) });
+      setSent((current) => (current?.id === updated.id ? updated : current));
+    } catch (e) {
+      setMessage(e.message);
+    }
+    loadOrders();
+  };
+
+  const confirm = () => {
+    if (dialog.type === 'discount') setDiscountPercent(Math.min(100, Math.max(0, Number(dialog.value) || 0)));
+    if (dialog.type === 'note') setNote(dialog.value.trim());
+    if (dialog.type === 'void') {
+      if (sent) setStatus(sent, 'CANCELLED');
+      else { if (heldId) setStatus({ id: heldId }, 'CANCELLED'); newOrder(); }
+    }
+    if (dialog.type === 'new') newOrder(); // a resumed held order stays on hold
+    setDialog(null);
+  };
+
+  const open = !sent && lines.length > 0;
+  const cancellable = amending ? false : sent ? !sent.payment && ['NEW', 'IN_PREPARATION'].includes(sent.status) : lines.length > 0;
+  const actions = [
+    ['Print', <PrintIcon />, Boolean(sent), () => printKot(sent), 'Send to kitchen first'],
+    ['Kitchen', <SoupKitchenIcon />, open && !sending, sendToKitchen, sent ? 'Already sent' : 'Add an item first'],
+    ['Void', <BlockIcon />, cancellable, () => setDialog({ type: 'void' }), 'Nothing to void'],
+    ['Discount', <PercentIcon />, open, () => setDialog({ type: 'discount', value: String(discountPercent || '') }), 'Needs an unsent order'],
+    ['Notes', <NoteAltIcon />, !sent, () => setDialog({ type: 'note', value: note }), 'Order already sent'],
+    ['Tags', <SellIcon />, false, null, 'Coming later'],
+    ['More', <MoreHorizIcon />, false, null, 'Coming later'],
+  ];
+
+  return (
+    <Box sx={{ height: '100%', display: 'grid', gridTemplateColumns: '1fr clamp(290px, 30%, 440px)', gridTemplateRows: 'minmax(0, 1fr)', gap: 1.5, p: 1.5 }}>
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, minHeight: 0, minWidth: 0 }}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 1 }}>
+          {actions.map(([label, icon, enabled, onClick, why]) => (
+            <Button
+              key={label} variant="contained" onClick={onClick || undefined} disabled={!enabled} title={enabled ? label : `${label}: ${why}`}
+              sx={{ flexDirection: 'column', height: 64, minWidth: 0, px: 0.5, fontSize: { xs: 12, lg: 14 } }}
+            >
+              {icon}{label}
+            </Button>
+          ))}
+        </Box>
+
+        {view === 'Home' && (
+          <>
+            <TextField
+              placeholder="Search products or scan barcode" value={search} size="small"
+              onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter' && scan(search)) setSearch(''); }}
+              sx={{ bgcolor: 'background.paper', borderRadius: 1 }}
+              slotProps={{ input: { endAdornment: <InputAdornment position="end"><SearchIcon /></InputAdornment> } }}
+            />
+            <Stack direction="row" spacing={1} sx={{ overflowX: 'auto', flexShrink: 0, pb: 0.5 }}>
+              {[{ id: null, name: 'All' }, ...menu.categories].map((c) => (
+                <Chip
+                  key={c.name} label={c.name} clickable color={categoryId === c.id && !term ? 'primary' : 'default'}
+                  onClick={() => { setCategoryId(c.id); setSearch(''); }}
+                  sx={{ height: 44, px: 1, borderRadius: 2, fontWeight: 700, flexShrink: 0, ...(categoryId !== c.id || term ? { bgcolor: '#fff' } : {}) }}
+                />
+              ))}
+            </Stack>
+          </>
+        )}
+
+        <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+          {view === 'Home' ? (
+            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(165px, 1fr))', gap: 1.5, alignContent: 'start' }}>
+              {products.map((p) => <ProductTile key={p.id} product={p} settings={settings} onClick={() => pick(p)} />)}
+              {products.length === 0 && <Typography color="text.secondary">No products found.</Typography>}
+            </Box>
+          ) : view === 'Tables' ? (
+            <TableGrid
+              count={settings.tableCount} orders={orders} selected={sent ? sent.tableNo : tableNo}
+              onPick={(number, open) => {
+                if (open.length) { setOrderFilter(open[0].status === 'HELD' ? 'Held' : 'Kitchen'); setView('Orders'); return; }
+                if (sent) newOrder();
+                setOrderType('DINE_IN'); setTableNo(number); setView('Home');
+              }}
+            />
+          ) : (
+            <OrdersView
+              orders={orders} settings={settings} filter={orderFilter} onFilter={setOrderFilter}
+              onStatus={setStatus} onPrint={printKot} onResume={resume} onPay={payFromOrders} onBill={printBill}
+            />
+          )}
+        </Box>
+
+        <Paper sx={{ display: 'flex', p: 0.5, gap: 0.5, flexShrink: 0, overflowX: 'auto' }}>
+          {NAV.map((label) => (
+            <Button
+              key={label} color="secondary" variant={view === label ? 'contained' : 'text'} disabled={!READY_NAV.includes(label)}
+              onClick={() => setView(label)} sx={{ flex: 1, py: 1.25, minWidth: 'max-content', px: 1 }}
+            >
+              {label}
+            </Button>
+          ))}
+          <Button variant="contained" onClick={() => (open ? setDialog({ type: 'new' }) : newOrder())} sx={{ minWidth: 'max-content' }}>+ New</Button>
+        </Paper>
+      </Box>
+
+      <CartPanel
+        lines={lines} totals={totals} settings={settings} discountPercent={sent ? sent.discountPercent : discountPercent}
+        note={note} sent={sent} orderType={sent ? sent.type : orderType} tableNo={sent ? sent.tableNo || '' : tableNo}
+        customer={sent ? (sent.customerName ? { name: sent.customerName } : null) : customer}
+        heldCount={orders.filter((o) => o.status === 'HELD').length} busy={sending}
+        onType={setOrderType} onTable={() => { loadOrders(); setPicker('table'); }} onCustomer={() => setPicker('customer')}
+        onPay={openPayment} onBill={() => printBill(sent)}
+        amending={amending} onChangeOrder={changeOrder} onDiscardChanges={discardChanges}
+        onHold={holdOrder} onHeld={() => { loadOrders(); setOrderFilter('Held'); setView('Orders'); }}
+        onQty={(key, step) => setLines((prev) => prev.map((l) => (l.key === key ? { ...l, qty: l.qty + step } : l)).filter((l) => l.qty > 0))}
+        onRemove={(key) => setLines((prev) => prev.filter((l) => l.key !== key))}
+        onEdit={(line) => setDrawer({ product: allProducts.find((p) => p.id === line.productId), line })}
+      />
+
+      {drawer && (
+        <CustomizeDrawer
+          key={drawer.line?.key ?? `new-${drawer.product.id}`} {...drawer} settings={settings}
+          onClose={() => setDrawer(null)} onSave={saveDrawer}
+        />
+      )}
+
+      {paying && (
+        <PaymentDialog
+          total={totals.total} settings={settings} busy={sending} owing={sent?.payment?.method === 'credit'}
+          hasCustomer={Boolean(sent ? sent.customerId || customer : customer)} onCustomer={() => setPicker('customer')}
+          onClose={() => setPaying(false)} onPay={pay}
+        />
+      )}
+      {picker === 'customer' && <CustomerDialog onClose={() => setPicker(null)} onPick={(c) => { setCustomer(c); setPicker(null); }} />}
+      <Dialog open={picker === 'table'} onClose={() => setPicker(null)} fullWidth maxWidth="sm">
+        <DialogTitle>Select table</DialogTitle>
+        <DialogContent>
+          <TableGrid count={settings.tableCount} orders={orders} selected={tableNo} onPick={(number) => { setTableNo(number); setPicker(null); }} />
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(dialog)} onClose={() => setDialog(null)} fullWidth maxWidth="xs">
+        {dialog && (
+          <Box component="form" onSubmit={(e) => { e.preventDefault(); confirm(); }}>
+            <DialogTitle>{{ discount: 'Order discount', note: 'Order note', new: 'Start a new order?', void: sent ? `Cancel order #${sent.number}?` : 'Clear this order?' }[dialog.type]}</DialogTitle>
+            <DialogContent>
+              {dialog.type === 'new' && <Typography>{heldId ? 'This order stays on hold as it was.' : 'Unsent items will be removed.'}</Typography>}
+              {dialog.type === 'void' && <Typography>{sent ? 'The kitchen will see it as cancelled.' : 'All items, discount and note will be removed.'}</Typography>}
+              {!['void', 'new'].includes(dialog.type) && (
+                <TextField
+                  autoFocus fullWidth margin="dense" value={dialog.value}
+                  label={dialog.type === 'discount' ? 'Discount %' : 'Note'}
+                  type={dialog.type === 'discount' ? 'number' : 'text'}
+                  onChange={(e) => setDialog({ ...dialog, value: e.target.value })}
+                />
+              )}
+            </DialogContent>
+            <DialogActions>
+              <Button onClick={() => setDialog(null)}>Back</Button>
+              <Button type="submit" variant="contained">OK</Button>
+            </DialogActions>
+          </Box>
+        )}
+      </Dialog>
+
+      <Snackbar open={Boolean(message)} message={message} autoHideDuration={4000} onClose={() => setMessage('')} anchorOrigin={{ vertical: 'top', horizontal: 'center' }} />
+      <KitchenTicket order={ticket} />
+      <Receipt order={bill} settings={settings} />
+    </Box>
+  );
+}

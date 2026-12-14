@@ -1,0 +1,7 @@
+ALTER TABLE "Ingredient" ADD COLUMN "barcode" TEXT;
+ALTER TABLE "Ingredient" ADD COLUMN "category" TEXT;
+ALTER TABLE "Ingredient" ADD COLUMN "purchaseUnit" TEXT;
+ALTER TABLE "Ingredient" ADD COLUMN "factor" DECIMAL(12,3) NOT NULL DEFAULT 1;
+ALTER TABLE "Ingredient" ADD COLUMN "supplier" TEXT;
+ALTER TABLE "Ingredient" ADD COLUMN "isActive" BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE "RecipeItem" ADD COLUMN "yieldPercent" DECIMAL(5,2) NOT NULL DEFAULT 100;

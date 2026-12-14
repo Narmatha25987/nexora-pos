@@ -1,0 +1,65 @@
+import { Box, Button, Chip, Paper, Stack, Typography } from '@mui/material';
+import { OPEN_STATUSES } from './TableGrid.jsx';
+import { amountOwed, describeChange, money, NEXT_STATUS, STATUS_LABEL } from '../pricing.js';
+
+const ACTION = { NEW: 'Start preparing', IN_PREPARATION: 'Mark ready', READY: 'Complete' };
+
+const FILTERS = {
+  Kitchen: (o) => o.status !== 'HELD' && OPEN_STATUSES.includes(o.status),
+  Unpaid: amountOwed,
+  Held: (o) => o.status === 'HELD',
+  Finished: (o) => !OPEN_STATUSES.includes(o.status),
+};
+
+export default function OrdersView({ orders, settings, filter, onFilter, onStatus, onPrint, onResume, onPay, onBill }) {
+  const shown = orders.filter(FILTERS[filter]);
+  return (
+    <>
+      <Stack direction="row" spacing={1} mb={1.5}>
+        {Object.keys(FILTERS).map((name) => (
+          <Chip
+            key={name} clickable color={filter === name ? 'primary' : 'default'} onClick={() => onFilter(name)}
+            label={`${name} (${orders.filter(FILTERS[name]).length})`} sx={{ height: 40, fontWeight: 700 }}
+          />
+        ))}
+      </Stack>
+      {shown.length === 0 && <Typography color="text.secondary" textAlign="center" mt={4}>No orders here.</Typography>}
+    <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 1.5, alignContent: 'start' }}>
+      {shown.map((o) => (
+        <Paper key={o.id} sx={{ p: 1.5 }}>
+          <Stack direction="row" justifyContent="space-between" alignItems="center">
+            <Typography fontWeight={700}>#{o.number} · {o.type === 'TAKEAWAY' ? 'Takeaway' : `Table ${o.tableNo || '-'}`}{o.customerName ? ` · ${o.customerName}` : ''}</Typography>
+            <Chip size="small" color={o.status === 'CANCELLED' ? 'error' : o.status === 'COMPLETED' ? 'default' : 'primary'} label={STATUS_LABEL[o.status]} />
+          </Stack>
+          {o.lines.map((l) => (
+            <Box key={l.id} mt={1}>
+              <Typography fontWeight={700}>{l.name} × {l.qty}</Typography>
+              {l.changes.map((c) => (
+                <Typography key={c.recipeItemId} variant="body2" color={c.finalQty === 0 ? 'error' : 'text.primary'} sx={{ pl: 1 }}>{describeChange(c)}</Typography>
+              ))}
+              {l.instructions && <Typography variant="body2" fontStyle="italic" sx={{ pl: 1 }}>“{l.instructions}”</Typography>}
+            </Box>
+          ))}
+          {o.note && <Typography variant="body2" mt={1}>Note: {o.note}</Typography>}
+          <Typography variant="body2" mt={1} fontWeight={700}>{money(o.totals.total, settings)}{o.payment ? ` · ${o.payment.method === 'credit' ? 'Credit (owed)' : `Paid by ${o.payment.method.toUpperCase()}`}` : ''}</Typography>
+          <Stack direction="row" spacing={1} mt={1} flexWrap="wrap" useFlexGap>
+            {NEXT_STATUS[o.status] && <Button variant="contained" onClick={() => onStatus(o, NEXT_STATUS[o.status])}>{ACTION[o.status]}</Button>}
+            {o.status === 'HELD' ? (
+              <>
+                <Button variant="contained" onClick={() => onResume(o)}>Resume</Button>
+                <Button color="error" onClick={() => window.confirm(`Cancel held order #${o.number}?`) && onStatus(o, 'CANCELLED')}>Cancel</Button>
+              </>
+            ) : (
+              <>
+                <Button variant="outlined" color="secondary" onClick={() => onPrint(o)}>Print KOT</Button>
+                {amountOwed(o) && <Button variant="contained" color="secondary" onClick={() => onPay(o)}>{o.payment ? 'Settle' : 'Pay'}</Button>}
+                {o.payment && <Button variant="outlined" color="secondary" onClick={() => onBill(o)}>Print bill</Button>}
+              </>
+            )}
+          </Stack>
+        </Paper>
+      ))}
+    </Box>
+    </>
+  );
+}

@@ -1,0 +1,22 @@
+{
+  "name": "nexora-touch-pos-api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js",
+    "db:setup": "prisma migrate deploy && prisma generate",
+    "seed": "node prisma/seed.js",
+    "seed:recipes": "node prisma/seed-recipes.js"
+  },
+  "dependencies": {
+    "@prisma/client": "5.22.0",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.1"
+  },
+  "devDependencies": {
+    "prisma": "5.22.0"
+  }
+}
