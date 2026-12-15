@@ -32,7 +32,7 @@ export default function CustomizeDrawer({ product, line, settings, onClose, onSa
           const off = r.available === false;
           const fixed = off || r.minQty === r.maxQty;
           return (
-            <Stack key={r.id} direction="row" alignItems="center" spacing={0.5} sx={{ py: 0.75, borderBottom: '1px solid #EFE6DD' }}>
+            <Stack key={r.id} direction="row" alignItems="center" spacing={0.5} sx={{ py: 0.75, borderBottom: '1px solid #E5E7EB' }}>
               <Checkbox
                 checked={qty > 0} disabled={off || !removable} inputProps={{ 'aria-label': `Include ${r.name}` }}
                 onChange={(e) => set(r, e.target.checked ? (r.standardQty || r.stepQty) : 0)}
@@ -56,7 +56,7 @@ export default function CustomizeDrawer({ product, line, settings, onClose, onSa
           value={instructions} onChange={(e) => setInstructions(e.target.value)} inputProps={{ maxLength: 300 }}
         />
       </Box>
-      <Box sx={{ p: 2, borderTop: '1px solid #EFE6DD' }}>
+      <Box sx={{ p: 2, borderTop: '1px solid #E5E7EB' }}>
         {changes.length > 0 && <Typography variant="body2" mb={1}>{changes.map(describeChange).join(', ')}</Typography>}
         <Stack direction="row" justifyContent="space-between">
           <Typography variant="body2">Extra charges</Typography>

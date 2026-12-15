@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Alert, Box, Button, ButtonBase, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Stack, TextField, Typography } from '@mui/material';
 import { money, PAYMENT_METHODS } from '../pricing.js';
+import { tint } from '../theme.js';
 
 export default function PaymentDialog({ total, settings, busy, owing, hasCustomer, onCustomer, onClose, onPay }) {
   const [method, setMethod] = useState('cash');
@@ -33,8 +34,8 @@ export default function PaymentDialog({ total, settings, busy, owing, hasCustome
                 key={m.key} onClick={() => setMethod(m.key)} aria-pressed={method === m.key}
                 sx={{
                   height: 72, borderRadius: 2, fontWeight: 700, fontSize: 15, border: '2px solid', borderTop: `6px solid ${m.color}`,
-                  borderColor: method === m.key ? 'primary.main' : '#E3D8CD', borderTopColor: m.color,
-                  bgcolor: method === m.key ? '#FFF1E4' : '#fff',
+                  borderColor: method === m.key ? 'primary.main' : '#E5E7EB', borderTopColor: m.color,
+                  bgcolor: method === m.key ? tint : '#fff',
                 }}
               >
                 {m.label}

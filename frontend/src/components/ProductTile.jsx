@@ -24,7 +24,7 @@ export default function ProductTile({ product, settings, onClick }) {
       }}
     >
       {/* 4:3 matches the 400 x 300 photos, so nothing is cropped. */}
-      <Box sx={{ position: 'relative', width: '100%', aspectRatio: '4 / 3', bgcolor: '#F1E7DD', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <Box sx={{ position: 'relative', width: '100%', aspectRatio: '4 / 3', bgcolor: '#EEF0F3', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         {index < sources.length ? (
           <Box
             component="img" src={sources[index]} alt="" loading="lazy" onError={() => setIndex(index + 1)}

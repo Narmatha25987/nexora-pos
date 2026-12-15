@@ -1,5 +1,6 @@
 import { Box, ButtonBase, Typography } from '@mui/material';
 import { amountOwed, STATUS_LABEL } from '../pricing.js';
+import { tint } from '../theme.js';
 
 export const OPEN_STATUSES = ['HELD', 'NEW', 'IN_PREPARATION', 'READY'];
 
@@ -15,7 +16,7 @@ export default function TableGrid({ count, orders, selected, onPick }) {
             key={number} onClick={() => onPick(number, open)}
             sx={{
               height: 90, flexDirection: 'column', borderRadius: 2, border: '2px solid',
-              borderColor: chosen || open.length ? 'primary.main' : '#E3D8CD', bgcolor: chosen ? 'primary.main' : open.length ? '#FFF1E4' : '#fff',
+              borderColor: chosen || open.length ? 'primary.main' : '#E5E7EB', bgcolor: chosen ? 'primary.main' : open.length ? tint : '#fff',
               color: chosen ? '#fff' : 'text.primary',
             }}
           >

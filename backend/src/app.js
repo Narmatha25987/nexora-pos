@@ -1,5 +1,8 @@
 import { canMove, cartTotals, checkPayment, customize } from '../../shared/pricing.js';
-import { BadRequest } from './errors.js';
+import { adminRoutes } from './admin.js';
+import { peopleRoutes } from './people.js';
+import { adminMayEdit, authRoutes, managersMayEdit, onlyRoles } from './auth.js';
+import { BadRequest, Forbidden, Unauthorized } from './errors.js';
 import { mastersRoutes } from './masters.js';
 
 
@@ -25,11 +28,17 @@ const orderJson = (o) => ({
   })),
 });
 
-export function createApp(prisma, { express, cors }) {
+export function createApp(prisma, { express, cors, jwtSecret }) {
+  if (!jwtSecret) throw new Error('JWT_SECRET is not set.');
   const app = express();
   app.use(cors({ origin: /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/ }));
   app.use(express.json());
-  const route = (fn) => (req, res, next) => fn(req, res).catch(next);
+  const route = (fn) => (req, res, next) => fn(req, res, next).catch(next);
+  authRoutes(app, prisma, route, jwtSecret);
+  app.use(['/api/ingredients', '/api/recipes', '/api/products', '/api/categories'], managersMayEdit());
+  app.use('/api/settings', adminMayEdit());
+  app.use('/api/reports', onlyRoles('ADMIN', 'MANAGER'));
+  app.use('/api/users', onlyRoles('ADMIN'));
   const settings = async () => {
     const s = await prisma.setting.findUnique({ where: { id: 1 } });
     if (!s) throw new BadRequest('No data yet. Run "npm run seed" in the backend folder.');
@@ -181,9 +190,13 @@ export function createApp(prisma, { express, cors }) {
   }));
 
   mastersRoutes(app, prisma, route);
+  adminRoutes(app, prisma, route);
+  peopleRoutes(app, prisma, route);
 
   app.use((error, req, res, next) => {
     if (error instanceof BadRequest) return res.status(400).json({ error: error.message });
+    if (error instanceof Unauthorized) return res.status(401).json({ error: error.message });
+    if (error instanceof Forbidden) return res.status(403).json({ error: error.message });
     console.error(error);
     res.status(500).json({ error: 'Server error. Check the backend window.' });
   });

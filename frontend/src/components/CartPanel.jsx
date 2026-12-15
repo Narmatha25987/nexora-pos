@@ -6,6 +6,7 @@ import EditIcon from '@mui/icons-material/Edit';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import PersonIcon from '@mui/icons-material/Person';
 import { describeChange, money, STATUS_LABEL } from '../pricing.js';
+import { tint } from '../theme.js';
 
 function Row({ label, value, strong }) {
   return (
@@ -45,7 +46,7 @@ export default function CartPanel({
       <Box sx={{ flex: 1, overflowY: 'auto', minHeight: 80 }}>
         {lines.length === 0 && <Typography color="text.secondary" textAlign="center" mt={4}>Tap a product or scan a barcode.</Typography>}
         {lines.map((l) => (
-          <Box key={l.key} sx={{ py: 1, borderBottom: '1px solid #EFE6DD' }}>
+          <Box key={l.key} sx={{ py: 1, borderBottom: '1px solid #E5E7EB' }}>
             <Stack direction="row" justifyContent="space-between" spacing={1}>
               <Typography fontWeight={700}>{l.name}</Typography>
               <Typography fontWeight={700} noWrap flexShrink={0}>{money(l.unitPrice * l.qty, settings)}</Typography>
@@ -76,7 +77,7 @@ export default function CartPanel({
           </Box>
         ))}
       </Box>
-      {note && <Typography variant="body2" sx={{ bgcolor: '#FFF4E8', p: 1, borderRadius: 1, mb: 1 }}>Note: {note}</Typography>}
+      {note && <Typography variant="body2" sx={{ bgcolor: tint, p: 1, borderRadius: 1, mb: 1 }}>Note: {note}</Typography>}
       <Divider sx={{ mb: 1 }} />
       <Row label="Subtotal" value={money(totals.subtotal, settings)} />
       <Row label={`Discount${discountPercent ? ` (${discountPercent}%)` : ''}`} value={money(totals.discount, settings)} />

@@ -23,15 +23,13 @@ import OrdersView from './components/OrdersView.jsx';
 import ProductTile from './components/ProductTile.jsx';
 import { cartTotals, customize, defaultQuantities, soldOut } from './pricing.js';
 
-const NAV = ['Home', 'Orders', 'Tables', 'Customers', 'Inventory', 'Reports', 'Sync'];
-const READY_NAV = ['Home', 'Orders', 'Tables'];
-
 // Stays mounted while the master screens are open, so the current order is not lost.
-export default function App({ active }) {
+// The sidebar chooses the view ('Home', 'Orders' or 'Tables'); this screen asks for another one through onView.
+export default function App({ active, view, onView }) {
+  const setView = onView;
   const [menu, setMenu] = useState(null);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
-  const [view, setView] = useState('Home');
   const [categoryId, setCategoryId] = useState(null);
   const [search, setSearch] = useState('');
   const [lines, setLines] = useState([]);
@@ -341,7 +339,7 @@ export default function App({ active }) {
 
         <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
           {view === 'Home' ? (
-            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(165px, 1fr))', gap: 1.5, alignContent: 'start' }}>
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(3, minmax(0, 1fr))', md: 'repeat(4, minmax(0, 1fr))', lg: 'repeat(6, minmax(0, 1fr))' }, gap: 1.25, alignContent: 'start' }}>
               {products.map((p) => <ProductTile key={p.id} product={p} settings={settings} onClick={() => pick(p)} />)}
               {products.length === 0 && <Typography color="text.secondary">No products found.</Typography>}
             </Box>
@@ -362,17 +360,7 @@ export default function App({ active }) {
           )}
         </Box>
 
-        <Paper sx={{ display: 'flex', p: 0.5, gap: 0.5, flexShrink: 0, overflowX: 'auto' }}>
-          {NAV.map((label) => (
-            <Button
-              key={label} color="secondary" variant={view === label ? 'contained' : 'text'} disabled={!READY_NAV.includes(label)}
-              onClick={() => setView(label)} sx={{ flex: 1, py: 1.25, minWidth: 'max-content', px: 1 }}
-            >
-              {label}
-            </Button>
-          ))}
-          <Button variant="contained" onClick={() => (open ? setDialog({ type: 'new' }) : newOrder())} sx={{ minWidth: 'max-content' }}>+ New</Button>
-        </Paper>
+        <Button variant="contained" size="large" onClick={() => (open ? setDialog({ type: 'new' }) : newOrder())} sx={{ flexShrink: 0, py: 1.25 }}>+ New order</Button>
       </Box>
 
       <CartPanel

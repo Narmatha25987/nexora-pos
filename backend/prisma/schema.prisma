@@ -124,3 +124,14 @@ model Customer {
   createdAt DateTime @default(now())
   orders    Order[]
 }
+
+// Login accounts. role: ADMIN (everything), MANAGER (can edit recipes and ingredients), CASHIER (sell only).
+model User {
+  id           Int      @id @default(autoincrement())
+  username     String   @unique
+  name         String
+  role         String   @default("CASHIER")
+  passwordHash String
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+}

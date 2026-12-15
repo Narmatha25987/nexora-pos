@@ -1,4 +1,5 @@
 // Sample menu. Prices are placeholders in INR - replace them with the real price list.
+import bcrypt from 'bcryptjs';
 import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
@@ -83,6 +84,19 @@ for (const [productName, items] of Object.entries(RECIPES)) {
       create: { productId: product.id, ingredientId, standardQty, minQty, maxQty, stepQty, stepPrice, sortOrder },
     });
   }
+}
+
+// First logins, only when there are no users yet. Change these passwords before real use (npm run user:add).
+if ((await prisma.user.count()) === 0) {
+  const adminPassword = process.env.SEED_ADMIN_PASSWORD || 'Admin@123';
+  const cashierPassword = process.env.SEED_CASHIER_PASSWORD || 'Cashier@123';
+  await prisma.user.createMany({
+    data: [
+      { username: 'admin', name: 'Admin', role: 'ADMIN', passwordHash: await bcrypt.hash(adminPassword, 10) },
+      { username: 'cashier', name: 'Cashier', role: 'CASHIER', passwordHash: await bcrypt.hash(cashierPassword, 10) },
+    ],
+  });
+  console.log('Created logins: admin and cashier (see README for the first passwords).');
 }
 
 console.log(`Seeded ${c} categories and ${n} products.`);
