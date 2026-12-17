@@ -58,7 +58,7 @@ export default function PaymentDialog({ total, settings, busy, owing, hasCustome
               </Typography>
             </>
           )}
-          {['upi', 'card', 'wallet'].includes(method) && (
+          {['card', 'wallet'].includes(method) && (
             <TextField
               fullWidth label="Reference / transaction number (optional)" value={reference}
               inputProps={{ maxLength: 120 }} onChange={(e) => setReference(e.target.value)}

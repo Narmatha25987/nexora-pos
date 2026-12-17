@@ -4,16 +4,16 @@ import { pathToFileURL } from 'node:url';
 
 // code: [name, unit, cost per unit]
 export const INGREDIENTS = {
-  FLOUR: ['Flour', 'g', 0.06], BUTTER: ['Butter', 'g', 0.55], YEAST: ['Yeast', 'g', 0.4], SALT: ['Salt', 'g', 0.02],
-  CHEESE: ['Cheese', 'g', 0.6], ALMOND: ['Almonds', 'g', 0.9], CHOC: ['Chocolate Chips', 'g', 0.7],
-  COFFEE: ['Coffee Beans', 'g', 1.2], MILK: ['Milk', 'ml', 0.06], SUGAR: ['Sugar', 'g', 0.05],
-  OLIVE: ['Olives', 'g', 0.8], SEEDS: ['Mixed Seeds', 'g', 0.6], CREAMCH: ['Cream Cheese', 'g', 0.7],
-  RASP: ['Raspberry', 'g', 1.5], TOMATO: ['Tomato', 'g', 0.08], CINNAMON: ['Cinnamon', 'g', 1], ICING: ['Sugar Icing', 'g', 0.2],
-  BREAD: ['Bread Slices', 'pcs', 6], VEG: ['Mixed Vegetables', 'g', 0.15], CHICKEN: ['Chicken', 'g', 0.45], MAYO: ['Mayonnaise', 'g', 0.3],
-  SPONGE: ['Sponge Base', 'g', 0.3], CREAM: ['Fresh Cream', 'g', 0.4], JAM: ['Berry Jam', 'g', 0.35], CHOCSAUCE: ['Chocolate Sauce', 'ml', 0.4],
-  CHOCPOWDER: ['Cocoa Powder', 'g', 0.8], ICE: ['Ice Cubes', 'g', 0.01], TEA: ['Tea Leaves', 'g', 0.6], GINGER: ['Ginger', 'g', 0.2],
-  GREENTEA: ['Green Tea Bag', 'pcs', 5], HONEY: ['Honey', 'ml', 0.6], LEMON: ['Lemon Juice', 'ml', 0.3], PEACH: ['Peach Syrup', 'ml', 0.4],
-  MINT: ['Mint Leaves', 'g', 0.3], SODA: ['Soda', 'ml', 0.03], BERRY: ['Berry Syrup', 'ml', 0.4], ORANGE: ['Oranges', 'g', 0.1],
+  FLOUR: ['Flour', 'g', 0.00035], BUTTER: ['Butter', 'g', 0.003], YEAST: ['Yeast', 'g', 0.003], SALT: ['Salt', 'g', 0.0002],
+  CHEESE: ['Cheese', 'g', 0.0035], ALMOND: ['Almonds', 'g', 0.005], CHOC: ['Chocolate Chips', 'g', 0.0075],
+  COFFEE: ['Coffee Beans', 'g', 0.007], MILK: ['Milk', 'ml', 0.00065], SUGAR: ['Sugar', 'g', 0.00044],
+  OLIVE: ['Olives', 'g', 0.0025], SEEDS: ['Mixed Seeds', 'g', 0.0035], CREAMCH: ['Cream Cheese', 'g', 0.004],
+  RASP: ['Raspberry', 'g', 0.005], TOMATO: ['Tomato', 'g', 0.0005], CINNAMON: ['Cinnamon', 'g', 0.004], ICING: ['Sugar Icing', 'g', 0.0017],
+  BREAD: ['Bread Slices', 'pcs', 0.035], VEG: ['Mixed Vegetables', 'g', 0.001], CHICKEN: ['Chicken', 'g', 0.002], MAYO: ['Mayonnaise', 'g', 0.0018],
+  SPONGE: ['Sponge Base', 'g', 0.004], CREAM: ['Fresh Cream', 'g', 0.0025], JAM: ['Berry Jam', 'g', 0.0025], CHOCSAUCE: ['Chocolate Sauce', 'ml', 0.003],
+  CHOCPOWDER: ['Cocoa Powder', 'g', 0.008], ICE: ['Ice Cubes', 'g', 0.0003], TEA: ['Tea Leaves', 'g', 0.004], GINGER: ['Ginger', 'g', 0.001],
+  GREENTEA: ['Green Tea Bag', 'pcs', 0.04], HONEY: ['Honey', 'ml', 0.0035], LEMON: ['Lemon Juice', 'ml', 0.0015], PEACH: ['Peach Syrup', 'ml', 0.0025],
+  MINT: ['Mint Leaves', 'g', 0.002], SODA: ['Soda', 'ml', 0.0004], BERRY: ['Berry Syrup', 'ml', 0.0025], ORANGE: ['Oranges', 'g', 0.0007],
 };
 
 // Each row: [code, standard, min, max, step, price per extra step]

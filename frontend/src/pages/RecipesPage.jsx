@@ -73,7 +73,7 @@ export default function RecipesPage() {
                 <Typography variant="h5" fontWeight={700} color="secondary">{selected.name}</Typography>
                 <Typography variant="body2" color="text.secondary">{selected.sku} · {selected.category}</Typography>
               </Box>
-              <Typography>Selling price <b>{selected.price.toFixed(2)}</b></Typography>
+              <Typography>Selling price <b>{selected.price.toFixed(3)}</b></Typography>
               <Typography>Recipe cost <b>{total.toFixed(3)}</b></Typography>
               <Button variant="contained" onClick={save} disabled={!dirty}>Save recipe</Button>
             </Stack>

@@ -7,13 +7,13 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// One row. Currency and tax are settings so INR -> OMR needs no schema change.
+// One row. The shop bills in OMR only; tax is a setting.
 model Setting {
   id           Int     @id @default(1)
   shopName     String
-  currencyCode String  @default("INR")
-  decimals     Int     @default(2)
-  taxName      String  @default("GST")
+  currencyCode String  @default("OMR")
+  decimals     Int     @default(3)
+  taxName      String  @default("VAT")
   taxPercent   Decimal @default(5) @db.Decimal(5, 2)
   tableCount   Int     @default(12)
 }

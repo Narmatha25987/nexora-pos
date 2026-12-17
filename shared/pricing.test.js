@@ -49,7 +49,7 @@ test('unavailable ingredients', () => {
 
 test('payment amounts', () => {
   assert.deepEqual(checkPayment(183.75, 'cash', 200, 2), { received: 200, change: 16.25 });
-  assert.deepEqual(checkPayment(183.75, 'upi', 0, 2), { received: 183.75, change: 0 });
+  assert.deepEqual(checkPayment(183.75, 'card', 0, 2), { received: 183.75, change: 0 });
   assert.deepEqual(checkPayment(183.75, 'credit', 0, 2), { received: 0, change: 0 });
   assert.throws(() => checkPayment(183.75, 'cash', 100, 2));
   assert.throws(() => checkPayment(183.75, 'gold', 200, 2));

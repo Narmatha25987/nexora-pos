@@ -37,7 +37,7 @@ export function createApp(prisma, { express, cors, jwtSecret }) {
   authRoutes(app, prisma, route, jwtSecret);
   app.use(['/api/ingredients', '/api/recipes', '/api/products', '/api/categories'], managersMayEdit());
   app.use('/api/settings', adminMayEdit());
-  app.use('/api/reports', onlyRoles('ADMIN', 'MANAGER'));
+  app.use('/api/reports', onlyRoles('ADMIN', 'MANAGER', 'CASHIER'));
   app.use('/api/users', onlyRoles('ADMIN'));
   const settings = async () => {
     const s = await prisma.setting.findUnique({ where: { id: 1 } });

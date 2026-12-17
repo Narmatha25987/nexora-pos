@@ -60,7 +60,6 @@ export const STATUS_LABEL = { HELD: 'On hold', NEW: 'New', IN_PREPARATION: 'In p
 
 export const PAYMENT_METHODS = [
   { key: 'cash', label: 'Cash', color: '#22A06B' },
-  { key: 'upi', label: 'UPI', color: '#8B5CF6' },
   { key: 'card', label: 'Card', color: '#2563EB' },
   { key: 'wallet', label: 'Wallet', color: '#F5A623' },
   { key: 'credit', label: 'Credit', color: '#E5484D' },
@@ -69,7 +68,7 @@ export const PAYMENT_METHODS = [
 /** Billed = a payment mode is recorded. Credit is billed but still owed. */
 export const amountOwed = (o) => !['HELD', 'CANCELLED'].includes(o.status) && (!o.payment || o.payment.method === 'credit');
 
-/** Cash can be more than the bill (change is returned); UPI/Card/Wallet are exactly the bill; Credit takes nothing now. */
+/** Cash can be more than the bill (change is returned); Card/Wallet are exactly the bill; Credit takes nothing now. */
 export function checkPayment(total, method, received, decimals) {
   if (!PAYMENT_METHODS.some((m) => m.key === method)) throw new Error('Select a payment method.');
   if (method === 'credit') return { received: 0, change: 0 };

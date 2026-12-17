@@ -12,7 +12,7 @@ const when = (d) => (d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit
 
 export default function CustomersPage() {
   const [rows, setRows] = useState([]);
-  const [settings, setSettings] = useState({ currencyCode: 'INR', decimals: 2 });
+  const [settings, setSettings] = useState({ currencyCode: 'OMR', decimals: 3 });
   const [search, setSearch] = useState('');
   const [form, setForm] = useState(null);
   const [error, setError] = useState('');

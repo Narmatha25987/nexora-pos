@@ -67,7 +67,7 @@ function CategoriesDialog({ onClose, onChanged }) {
 export default function ProductsPage() {
   const [rows, setRows] = useState([]);
   const [categories, setCategories] = useState([]);
-  const [settings, setSettings] = useState({ currencyCode: 'INR', decimals: 2 });
+  const [settings, setSettings] = useState({ currencyCode: 'OMR', decimals: 3 });
   const [search, setSearch] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [form, setForm] = useState(null);

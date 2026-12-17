@@ -1,27 +1,27 @@
-// Sample menu. Prices are placeholders in INR - replace them with the real price list.
+// Sample menu. Selling prices in OMR, from the Oman bakery price list (suggested prices).
 import bcrypt from 'bcryptjs';
 import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
 
 const MENU = {
-  Sourdough: [['Classic Sourdough', 220], ['Multigrain Sourdough', 260], ['Olive Sourdough', 290]],
+  Sourdough: [['Classic Sourdough', 2.5], ['Multigrain Sourdough', 2.8], ['Olive Sourdough', 3]],
   Croissants: [
-    ['Butter Sourdough Croissant', 160], ['French Croissant', 150], ['Raspberry Cream Cheese Danish', 220],
-    ['Cheese Croissant', 190], ['Mediterranean Danish', 210], ['Almond Pain au Chocolat', 240],
-    ['Cinnamon Rolls', 180], ['Croissant Loaf', 320],
+    ['Butter Sourdough Croissant', 1.1], ['French Croissant', 0.9], ['Raspberry Cream Cheese Danish', 1.4],
+    ['Cheese Croissant', 1.2], ['Mediterranean Danish', 1.3], ['Almond Pain au Chocolat', 1.2],
+    ['Cinnamon Rolls', 1], ['Croissant Loaf', 2.2],
   ],
-  Sandwiches: [['Grilled Veg Sandwich', 210], ['Chicken Club Sandwich', 280]],
-  Cakes: [['Victorian Cake Slice', 230], ['Chocolate Cake Slice', 240]],
-  'Soft SD Breads': [['Milk Bread', 140], ['Burger Buns', 120]],
-  'Hot Coffee': [['Espresso', 120], ['Americano', 140], ['Cappuccino', 180], ['Latte', 190]],
-  'Iced Coffee': [['Iced Americano', 160], ['Iced Latte', 210]],
-  'Non Coffee Drinks': [['Hot Chocolate', 200], ['Babyccino', 90]],
-  'Milk Alternatives': [['Oat Milk', 50], ['Almond Milk', 60]],
-  Tea: [['Masala Tea', 80], ['Green Tea', 90]],
-  'Iced Tea': [['Lemon Iced Tea', 140], ['Peach Iced Tea', 150]],
-  Mojitos: [['Classic Mojito', 170], ['Berry Mojito', 190]],
-  Drinks: [['Water Bottle', 30], ['Fresh Orange Juice', 180]],
+  Sandwiches: [['Grilled Veg Sandwich', 1.5], ['Chicken Club Sandwich', 1.8]],
+  Cakes: [['Victorian Cake Slice', 1.6], ['Chocolate Cake Slice', 1.5]],
+  'Soft SD Breads': [['Milk Bread', 1.5], ['Burger Buns', 0.6]],
+  'Hot Coffee': [['Espresso', 0.8], ['Americano', 0.9], ['Cappuccino', 1.2], ['Latte', 1.2]],
+  'Iced Coffee': [['Iced Americano', 1], ['Iced Latte', 1.3]],
+  'Non Coffee Drinks': [['Hot Chocolate', 1.2], ['Babyccino', 0.5]],
+  'Milk Alternatives': [['Oat Milk', 0.5], ['Almond Milk', 0.5]],
+  Tea: [['Masala Tea', 0.6], ['Green Tea', 0.7]],
+  'Iced Tea': [['Lemon Iced Tea', 0.9], ['Peach Iced Tea', 0.9]],
+  Mojitos: [['Classic Mojito', 1.1], ['Berry Mojito', 1.2]],
+  Drinks: [['Water Bottle', 0.3], ['Fresh Orange Juice', 1]],
 };
 
 await prisma.setting.upsert({
@@ -53,10 +53,10 @@ for (const p of await prisma.product.findMany({ where: { barcode: null } })) {
 
 // Sample recipes. Costs and extra prices are made up - replace them.
 const INGREDIENTS = {
-  'ING-FLOUR': ['Flour', 'g', 0.06], 'ING-BUTTER': ['Butter', 'g', 0.55], 'ING-YEAST': ['Yeast', 'g', 0.4],
-  'ING-SALT': ['Salt', 'g', 0.02], 'ING-CHEESE': ['Cheese', 'g', 0.6], 'ING-ALMOND': ['Almonds', 'g', 0.9],
-  'ING-CHOC': ['Chocolate Chips', 'g', 0.7], 'ING-COFFEE': ['Coffee Beans', 'g', 1.2], 'ING-MILK': ['Milk', 'ml', 0.06],
-  'ING-SUGAR': ['Sugar', 'g', 0.05],
+  'ING-FLOUR': ['Flour', 'g', 0.00035], 'ING-BUTTER': ['Butter', 'g', 0.003], 'ING-YEAST': ['Yeast', 'g', 0.003],
+  'ING-SALT': ['Salt', 'g', 0.0002], 'ING-CHEESE': ['Cheese', 'g', 0.0035], 'ING-ALMOND': ['Almonds', 'g', 0.005],
+  'ING-CHOC': ['Chocolate Chips', 'g', 0.0075], 'ING-COFFEE': ['Coffee Beans', 'g', 0.007], 'ING-MILK': ['Milk', 'ml', 0.00065],
+  'ING-SUGAR': ['Sugar', 'g', 0.00044],
 };
 // [ingredient, standard, min, max, step, price per extra step]
 const croissant = [

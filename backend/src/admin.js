@@ -167,11 +167,10 @@ export function adminRoutes(app, prisma, route) {
   app.put('/api/settings', route(async (req, res) => {
     const b = req.body || {};
     const data = {
-      shopName: text(b.shopName, 80), currencyCode: text(b.currencyCode, 5).toUpperCase(), taxName: text(b.taxName, 20),
-      decimals: Number(b.decimals), taxPercent: Number(b.taxPercent), tableCount: Number(b.tableCount),
+      shopName: text(b.shopName, 80), currencyCode: 'OMR', taxName: text(b.taxName, 20),
+      decimals: 3, taxPercent: Number(b.taxPercent), tableCount: Number(b.tableCount),
     };
-    if (!data.shopName || !data.currencyCode) throw new BadRequest('Shop name and currency code are required.');
-    if (!Number.isInteger(data.decimals) || data.decimals < 0 || data.decimals > 3) throw new BadRequest('Decimals must be 0, 1, 2 or 3.');
+    if (!data.shopName) throw new BadRequest('Shop name is required.');
     if (!(data.taxPercent >= 0 && data.taxPercent <= 100)) throw new BadRequest('Tax must be between 0 and 100.');
     if (!Number.isInteger(data.tableCount) || data.tableCount < 1 || data.tableCount > 200) throw new BadRequest('Tables must be between 1 and 200.');
     if (data.taxPercent > 0 && !data.taxName) throw new BadRequest('Enter a tax name (for example GST or VAT).');

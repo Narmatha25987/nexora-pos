@@ -1,9 +1,22 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Box, Button, Checkbox, Divider, Drawer, IconButton, Stack, TextField, Typography } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import RemoveIcon from '@mui/icons-material/Remove';
 import CloseIcon from '@mui/icons-material/Close';
 import { customize, defaultQuantities, describeChange, money, soldOut } from '../pricing.js';
+
+// Width of the sidebar, followed while it is collapsed or expanded, so the panel can open beside it.
+function useSidebarWidth() {
+  const [width, setWidth] = useState(() => document.querySelector('nav')?.offsetWidth || 0);
+  useEffect(() => {
+    const nav = document.querySelector('nav');
+    if (!nav) return undefined;
+    const observer = new ResizeObserver(() => setWidth(nav.offsetWidth));
+    observer.observe(nav);
+    return () => observer.disconnect();
+  }, []);
+  return width;
+}
 
 // Mounted fresh for every product / order line (see key in App.jsx).
 export default function CustomizeDrawer({ product, line, settings, onClose, onSave }) {
@@ -11,12 +24,19 @@ export default function CustomizeDrawer({ product, line, settings, onClose, onSa
   const [instructions, setInstructions] = useState(line?.instructions || '');
   const qtyOf = (r) => quantities[r.id] ?? r.standardQty;
   const set = (r, qty) => setQuantities((q) => ({ ...q, [r.id]: Math.min(r.maxQty, Math.max(r.minQty, +qty.toFixed(3))) }));
+  const left = useSidebarWidth();
   const blocked = soldOut(product.recipe);
   const { changes, unitPrice } = blocked ? { changes: [], unitPrice: product.price }
     : customize(product.price, product.recipe, quantities, settings.decimals);
+  // Only what can be added as extra is listed. Fixed and out-of-stock ingredients stay in the recipe but are not shown.
+  const extras = product.recipe.filter((r) => r.available !== false && r.maxQty > r.standardQty);
 
+  // The panel and its shade start after the sidebar, so the sidebar stays visible and usable.
   return (
-    <Drawer anchor="right" open onClose={onClose} PaperProps={{ sx: { width: 'min(460px, 100vw)' } }}>
+    <Drawer
+      anchor="left" open onClose={onClose} sx={{ left }} disableEnforceFocus
+      slotProps={{ backdrop: { sx: { left } } }} PaperProps={{ sx: { left, width: `min(460px, calc(100vw - ${left}px))` } }}
+    >
       <Stack direction="row" alignItems="center" sx={{ p: 2, pb: 1 }}>
         <Box flex={1}>
           <Typography variant="h6" fontWeight={700}>{product.name}</Typography>
@@ -26,15 +46,15 @@ export default function CustomizeDrawer({ product, line, settings, onClose, onSa
       </Stack>
       <Divider />
       <Box sx={{ flex: 1, overflowY: 'auto', px: 2 }}>
-        {product.recipe.map((r) => {
+        {extras.length === 0 && <Typography color="text.secondary" sx={{ py: 2 }}>No extras for this item.</Typography>}
+        {extras.map((r) => {
           const qty = qtyOf(r);
           const removable = r.minQty === 0;
-          const off = r.available === false;
-          const fixed = off || r.minQty === r.maxQty;
           return (
             <Stack key={r.id} direction="row" alignItems="center" spacing={0.5} sx={{ py: 0.75, borderBottom: '1px solid #E5E7EB' }}>
+              {/* No tick box for what cannot be removed; the space keeps the names in line. */}
               <Checkbox
-                checked={qty > 0} disabled={off || !removable} inputProps={{ 'aria-label': `Include ${r.name}` }}
+                checked={qty > 0} inputProps={{ 'aria-label': `Include ${r.name}` }} sx={{ visibility: removable ? 'visible' : 'hidden' }}
                 onChange={(e) => set(r, e.target.checked ? (r.standardQty || r.stepQty) : 0)}
               />
               <Box flex={1} minWidth={0}>
@@ -42,12 +62,11 @@ export default function CustomizeDrawer({ product, line, settings, onClose, onSa
                 <Typography variant="caption" color="text.secondary">
                   {r.standardQty > 0 ? `Standard ${r.standardQty} ${r.unit}` : 'Add-on'}
                   {r.stepPrice > 0 ? ` · +${money(r.stepPrice, settings)} per ${r.stepQty} ${r.unit}` : ''}
-                  {off ? ' · Out of stock' : fixed ? ' · Fixed' : ''}
                 </Typography>
               </Box>
-              <IconButton aria-label={`Less ${r.name}`} disabled={fixed || qty <= r.minQty} onClick={() => set(r, qty - r.stepQty)}><RemoveIcon /></IconButton>
+              <IconButton aria-label={`Less ${r.name}`} disabled={qty <= r.minQty} onClick={() => set(r, qty - r.stepQty)}><RemoveIcon /></IconButton>
               <Typography fontWeight={700} minWidth={60} textAlign="center">{qty} {r.unit}</Typography>
-              <IconButton aria-label={`More ${r.name}`} disabled={fixed || qty >= r.maxQty} onClick={() => set(r, qty + r.stepQty)}><AddIcon /></IconButton>
+              <IconButton aria-label={`More ${r.name}`} disabled={qty >= r.maxQty} onClick={() => set(r, qty + r.stepQty)}><AddIcon /></IconButton>
             </Stack>
           );
         })}

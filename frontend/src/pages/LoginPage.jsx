@@ -21,7 +21,7 @@ import NexoraLogo from '../components/NexoraLogo.jsx';
 const TAGLINES = [
   [<TuneIcon key="a" />, 'Customise every item, your way'],
   [<SoupKitchenIcon key="b" />, 'Kitchen tickets sent in one tap'],
-  [<ReceiptLongIcon key="c" />, 'Quick billing: cash, UPI, card or wallet'],
+  [<ReceiptLongIcon key="c" />, 'Quick billing: cash, card or wallet'],
   [<TableRestaurantIcon key="d" />, 'Dine in, takeaway and tables in one place'],
   [<PauseCircleOutlineIcon key="e" />, 'Hold, resume and reprint orders'],
   [<BarChartIcon key="f" />, 'Daily sales reports at a glance'],

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Avatar, Box, ButtonBase, Divider, IconButton, Stack, Tooltip, Typography } from '@mui/material';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
@@ -45,7 +45,7 @@ const GROUPS = [
   {
     label: 'Administration',
     items: [
-      ['reports', 'Reports', <BarChartIcon />, 'manager'], ['users', 'Users & Roles', <AdminPanelSettingsOutlinedIcon />, 'admin'],
+      ['reports', 'Reports', <BarChartIcon />, 'all'], ['users', 'Users & Roles', <AdminPanelSettingsOutlinedIcon />, 'admin'],
       ['settings', 'Settings', <SettingsIcon />, 'all'], ['sync', 'Sync', <SyncOutlinedIcon />, 'admin', true],
     ],
   },
@@ -55,7 +55,39 @@ const POS_VIEWS = { home: 'Home', orders: 'Orders', tables: 'Tables' };
 
 export default function Shell({ user, onLogout }) {
   const [page, setPage] = useState('home');
-  const [open, setOpen] = useState(true);
+  // Cashiers and managers start with the narrow menu to give the screen more room.
+  const [open, setOpen] = useState(() => isAdmin(user));
+  // Everyone except admin opens in full screen; Esc (handled by the browser) comes out, Space goes back in.
+  useEffect(() => {
+    if (isAdmin(user)) return undefined;
+    const stop = () => {
+      window.removeEventListener('click', enter, true);
+      window.removeEventListener('keydown', enter, true);
+    };
+    function enter(e) {
+      if (e?.key === 'Escape') return;
+      if (document.fullscreenElement) { stop(); return; }
+      // Once it has worked, stop listening so that Esc is not undone by the next click.
+      document.documentElement.requestFullscreen?.()?.then(stop, () => {});
+    }
+    // Space goes back to full screen, except while typing or inside a dialog.
+    const onSpace = (e) => {
+      if (e.code !== 'Space' || e.repeat || document.fullscreenElement) return;
+      if (e.target.closest('input, textarea, [contenteditable="true"], [role="dialog"], .MuiDrawer-root')) return;
+      e.preventDefault(); // do not also press the button that has focus
+      document.documentElement.requestFullscreen?.()?.catch((err) => console.warn('Full screen refused:', err.message));
+    };
+    window.addEventListener('keydown', onSpace, true);
+    // Works straight after the Log in click. After a page reload the browser waits for the first click or key.
+    window.addEventListener('click', enter, true);
+    window.addEventListener('keydown', enter, true);
+    enter();
+    return () => {
+      stop();
+      window.removeEventListener('keydown', onSpace, true);
+      if (document.fullscreenElement) document.exitFullscreen?.()?.catch(() => {});
+    };
+  }, [user.role]);
   const { accent, sidebar } = useAccent();
   const look = sidebarLook(sidebar, accent);
   // Text and lines follow the sidebar colour: white on dark ones, navy on light ones.
@@ -136,7 +168,7 @@ export default function Shell({ user, onLogout }) {
         <Box sx={{ height: '100%', display: page in POS_VIEWS ? 'block' : 'none' }}>
           <App active={page in POS_VIEWS} view={POS_VIEWS[page] || 'Home'} onView={(v) => setPage(v.toLowerCase())} />
         </Box>
-        {page === 'reports' && allowed('manager') && <ReportsPage />}
+        {page === 'reports' && <ReportsPage />}
         {page === 'customers' && allowed('manager') && <CustomersPage />}
         {page === 'products' && allowed('manager') && <ProductsPage />}
         {page === 'ingredients' && allowed('manager') && <IngredientsPage />}

@@ -37,7 +37,7 @@ Add or reset a login (in `backend`): `npm run user:add -- <username> "<Full name
 - Reports (admin, manager): sales by day, payment mode, dine in / takeaway and top products. A bill counts on the day it was paid.
 - Customers (admin, manager): list with bills, total spent, credit owing and last visit; edit name or mobile.
 - Users & Roles (admin only): add users, change role, reset password, switch a login off. You cannot remove your own admin access, and one active admin must always remain.
-- Settings: everyone can pick a colour theme (saved per user on that computer). Admin also sets shop name, tables, currency, decimals, tax. Changing currency does not convert prices.
+- Settings: everyone can pick a colour theme (saved per user on that computer). Admin also sets shop name, tables, tax. Currency is fixed to OMR.
 - Sidebar groups: Sales (Home, Orders, Tables), Masters (Customers, Products, Ingredients, Recipes, Inventory), Administration (Reports, Users & Roles, Settings, Sync). Inventory and Sync are greyed out until they are built. The arrow beside the logo collapses the menu.
 
 ## Photos
@@ -45,7 +45,7 @@ Add or reset a login (in `backend`): `npm run user:add -- <username> "<Full name
 
 ## Currency
 The `Setting` table holds currencyCode, decimals, taxName and taxPercent.
-For Oman later: OMR, 3, VAT, 5. Product prices are not converted automatically: enter the OMR prices.
+The shop bills only in OMR (3 decimals) with VAT 5%. Enter product prices in OMR.
 The sample prices are placeholders.
 
 ## Still to build
@@ -53,7 +53,7 @@ Payment, stock deduction, ingredient availability,
 saved favourites, product master screen, customer QR ordering, customer reports, reports, sync.
 
 ## Payments
-Collect Payment offers Cash, UPI, Card, Wallet and Credit. Cash shows the change to return. UPI, Card and Wallet
+Collect Payment offers Cash, Card, Wallet and Credit. Cash shows the change to return. Card and Wallet
 record an optional reference; take the money on your own app or card machine first. Credit needs a customer and is
 settled later from Orders > Unpaid. F9 = Pay & Print.
 

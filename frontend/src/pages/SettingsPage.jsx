@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Box, Button, ButtonBase, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, ButtonBase, Paper, Stack, TextField, Typography } from '@mui/material';
 import CheckIcon from '@mui/icons-material/Check';
 import SaveIcon from '@mui/icons-material/Save';
 import { api } from '../api.js';
@@ -86,15 +86,13 @@ export default function SettingsPage({ user }) {
 
           <Typography fontWeight={700} sx={{ mb: 1.5 }}>Currency and tax</Typography>
           <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.5 }}>
-            <TextField label="Currency code (INR, OMR)" required value={form.currencyCode} onChange={set('currencyCode')} slotProps={{ htmlInput: { maxLength: 5 } }} />
-            <TextField select label="Decimal places" value={form.decimals} onChange={set('decimals')}>
-              {[0, 1, 2, 3].map((n) => <MenuItem key={n} value={n}>{n}{n === 2 ? ' (INR)' : n === 3 ? ' (OMR)' : ''}</MenuItem>)}
-            </TextField>
+            <TextField label="Currency" value="OMR (3 decimals)" disabled />
+            <Box />
             <TextField label="Tax name (GST, VAT)" value={form.taxName} onChange={set('taxName')} />
             <TextField label="Tax %" type="number" value={form.taxPercent} slotProps={{ htmlInput: { min: 0, max: 100, step: 'any' } }} onChange={set('taxPercent')} />
           </Box>
           <Alert severity="info" sx={{ mt: 2 }}>
-            Changing the currency does not convert prices. After switching to OMR, update product prices in Products and ingredient costs in Ingredients. Old bills keep the amounts they were made with.
+            All prices and payments are in OMR. Enter product prices in Products and ingredient costs in Ingredients in OMR.
           </Alert>
 
           <Stack direction="row" alignItems="center" spacing={2} sx={{ mt: 2.5 }}>

@@ -303,8 +303,8 @@ export default function App({ active, view, onView }) {
   ];
 
   return (
-    <Box sx={{ height: '100%', display: 'grid', gridTemplateColumns: '1fr clamp(290px, 30%, 440px)', gridTemplateRows: 'minmax(0, 1fr)', gap: 1.5, p: 1.5 }}>
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, minHeight: 0, minWidth: 0 }}>
+    <Box sx={{ height: '100%', display: 'grid', gridTemplateColumns: 'clamp(290px, 30%, 440px) 1fr', gridTemplateRows: 'minmax(0, 1fr)', gap: 1.5, p: 1.5 }}>
+      <Box sx={{ order: 1, display: 'flex', flexDirection: 'column', gap: 1, minHeight: 0, minWidth: 0 }}>
         <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 1 }}>
           {actions.map(([label, icon, enabled, onClick, why]) => (
             <Button
@@ -377,7 +377,8 @@ export default function App({ active, view, onView }) {
         onEdit={(line) => setDrawer({ product: allProducts.find((p) => p.id === line.productId), line })}
       />
 
-      {drawer && (
+      {/* Closed from view if the sidebar is used to open another screen. */}
+      {drawer && active && (
         <CustomizeDrawer
           key={drawer.line?.key ?? `new-${drawer.product.id}`} {...drawer} settings={settings}
           onClose={() => setDrawer(null)} onSave={saveDrawer}
