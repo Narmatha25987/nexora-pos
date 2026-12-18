@@ -6,10 +6,12 @@ import {
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import { api } from '../api.js';
 import { lineCost, recipeRowError } from '../../../shared/costing.js';
+import { t } from '../i18n.js';
 
 const INPUTS = [['standardQty', 'Net qty'], ['yieldPercent', 'Yield %'], ['minQty', 'Min'], ['maxQty', 'Max'], ['stepQty', 'Step'], ['stepPrice', 'Extra price']];
 
-export default function RecipesPage() {
+export default function RecipesPage({ can = () => true }) {
+  const canEdit = can('recipes.edit');
   const [products, setProducts] = useState([]);
   const [ingredients, setIngredients] = useState([]);
   const [selected, setSelected] = useState(null); // product being edited
@@ -25,7 +27,7 @@ export default function RecipesPage() {
   }, []);
 
   const choose = (p) => {
-    if (dirty && !window.confirm('Leave without saving the changes to this recipe?')) return;
+    if (dirty && !window.confirm(t("Leave without saving the changes to this recipe?"))) return;
     setSelected(p); setItems(p.items); setDirty(false); setStatus(null);
   };
   const change = (next) => { setItems(next); setDirty(true); setStatus(null); };
@@ -40,7 +42,7 @@ export default function RecipesPage() {
       setProducts(list);
       const fresh = list.find((p) => p.id === selected.id);
       setSelected(fresh); setItems(fresh.items); setDirty(false);
-      setStatus({ severity: 'success', text: 'Recipe saved.' });
+      setStatus({ severity: 'success', text: t("Recipe saved.") });
     } catch (e) {
       fail(e);
     }
@@ -51,13 +53,13 @@ export default function RecipesPage() {
   const term = search.trim().toLowerCase();
 
   return (
-    <Box sx={{ height: '100%', display: 'grid', gridTemplateColumns: '260px minmax(0, 1fr)', gridTemplateRows: 'minmax(0, 1fr)', gap: 1.5, p: 1.5 }}>
+    <Box sx={{ height: '100%', display: 'grid', gridTemplateColumns: '260px minmax(0, 1fr)', gridTemplateRows: 'minmax(0, 1fr)', gap: 2, p: { xs: 1.5, md: 2.5 } }}>
       <Paper sx={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-        <TextField size="small" placeholder="Search products" value={search} onChange={(e) => setSearch(e.target.value)} sx={{ m: 1 }} />
+        <TextField size="small" placeholder={t("Search products")} value={search} onChange={(e) => setSearch(e.target.value)} sx={{ m: 1 }} />
         <List sx={{ overflowY: 'auto', flex: 1 }}>
           {products.filter((p) => p.name.toLowerCase().includes(term)).map((p) => (
             <ListItemButton key={p.id} selected={selected?.id === p.id} onClick={() => choose(p)}>
-              <ListItemText primary={p.name} secondary={p.items.length ? `${p.items.length} ingredients` : 'No recipe'} />
+              <ListItemText primary={p.name} secondary={p.items.length ? t("{0} ingredients", [p.items.length]) : t("No recipe")} />
             </ListItemButton>
           ))}
         </List>
@@ -65,7 +67,7 @@ export default function RecipesPage() {
 
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, minHeight: 0 }}>
         {status && <Alert severity={status.severity}>{status.text}</Alert>}
-        {!selected && <Typography color="text.secondary" mt={4} textAlign="center">Choose a product to see or create its recipe.</Typography>}
+        {!selected && <Typography color="text.secondary" mt={4} textAlign="center">{t("Choose a product to see or create its recipe.")}</Typography>}
         {selected && (
           <>
             <Stack direction="row" spacing={2} alignItems="center" flexWrap="wrap" useFlexGap>
@@ -73,23 +75,25 @@ export default function RecipesPage() {
                 <Typography variant="h5" fontWeight={700} color="secondary">{selected.name}</Typography>
                 <Typography variant="body2" color="text.secondary">{selected.sku} · {selected.category}</Typography>
               </Box>
-              <Typography>Selling price <b>{selected.price.toFixed(3)}</b></Typography>
-              <Typography>Recipe cost <b>{total.toFixed(3)}</b></Typography>
-              <Button variant="contained" onClick={save} disabled={!dirty}>Save recipe</Button>
+              <Typography>{t("Selling price")} <b>{selected.price.toFixed(3)}</b></Typography>
+              <Typography>{t("Recipe cost")} <b>{total.toFixed(3)}</b></Typography>
+              {canEdit && <Button variant="contained" onClick={save} disabled={!dirty}>{t("Save recipe")}</Button>}
             </Stack>
-            <TextField
-              select size="small" label="Add ingredient" value="" sx={{ maxWidth: 320, bgcolor: '#fff' }}
-              onChange={(e) => change([...items, { ingredientId: Number(e.target.value), standardQty: 0, yieldPercent: 100, minQty: 0, maxQty: 10, stepQty: 10, stepPrice: 0 }])}
-            >
-              {available.map((i) => <MenuItem key={i.id} value={i.id}>{i.name} ({i.unit})</MenuItem>)}
-              {available.length === 0 && <MenuItem disabled value="">No more ingredients</MenuItem>}
-            </TextField>
-            <TableContainer component={Paper} sx={{ flex: 1 }}>
+            {canEdit && (
+              <TextField
+                select size="small" label={t("Add ingredient")} value="" sx={{ maxWidth: 320, bgcolor: 'background.paper' }}
+                onChange={(e) => change([...items, { ingredientId: Number(e.target.value), standardQty: 0, yieldPercent: 100, minQty: 0, maxQty: 10, stepQty: 10, stepPrice: 0 }])}
+              >
+                {available.map((i) => <MenuItem key={i.id} value={i.id}>{i.name} ({i.unit})</MenuItem>)}
+                {available.length === 0 && <MenuItem disabled value="">{t("No more ingredients")}</MenuItem>}
+              </TextField>
+            )}
+            <TableContainer component={Paper} sx={{ flex: 1 }} {...(canEdit ? {} : { inert: '' })}>
               <Table stickyHeader size="small">
                 <TableHead>
                   <TableRow>
                     {['Ingredient', ...INPUTS.map(([, label]) => label), 'Cost / unit', 'Gross', 'Waste', 'Actual cost', ''].map((h) => (
-                      <TableCell key={h} sx={{ fontWeight: 700, px: 0.75 }}>{h}</TableCell>
+                      <TableCell key={h} sx={{ fontWeight: 700, px: 0.75 }}>{t(h)}</TableCell>
                     ))}
                   </TableRow>
                 </TableHead>
@@ -104,7 +108,7 @@ export default function RecipesPage() {
                           <TableCell key={key} sx={{ px: 0.5 }}>
                             <TextField
                               size="small" type="number" value={row[key]} sx={{ width: 76 }}
-                              inputProps={{ min: 0, step: 'any', 'aria-label': `${label} of ${ing.name}` }}
+                              inputProps={{ min: 0, step: 'any', 'aria-label': t("{0} of {1}", [t(label), ing.name]) }}
                               onChange={(e) => change(items.map((r, i) => (i === index ? { ...r, [key]: e.target.value === '' ? '' : Number(e.target.value) } : r)))}
                             />
                           </TableCell>
@@ -114,7 +118,7 @@ export default function RecipesPage() {
                         <TableCell sx={{ px: 0.75 }}>{c.waste}</TableCell>
                         <TableCell sx={{ px: 0.75 }}>{c.cost.toFixed(3)}</TableCell>
                         <TableCell sx={{ px: 0 }}>
-                          <IconButton aria-label={`Remove ${ing.name}`} color="error" onClick={() => change(items.filter((_, i) => i !== index))}><DeleteOutlineIcon /></IconButton>
+                          <IconButton aria-label={t("Remove {0}", [ing.name])} color="error" onClick={() => change(items.filter((_, i) => i !== index))}><DeleteOutlineIcon /></IconButton>
                         </TableCell>
                       </TableRow>
                     );
@@ -123,7 +127,7 @@ export default function RecipesPage() {
               </Table>
             </TableContainer>
             <Typography variant="body2" color="text.secondary">
-              Min 0 = the customer can remove it. Net qty 0 = optional add-on. Extra price is charged for each step above the net quantity.
+              {t("Min 0 = the customer can remove it. Net qty 0 = optional add-on. Extra price is charged for each step above the net quantity.")}
             </Typography>
           </>
         )}

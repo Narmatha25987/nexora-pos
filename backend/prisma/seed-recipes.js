@@ -16,51 +16,51 @@ export const INGREDIENTS = {
   MINT: ['Mint Leaves', 'g', 0.002], SODA: ['Soda', 'ml', 0.0004], BERRY: ['Berry Syrup', 'ml', 0.0025], ORANGE: ['Oranges', 'g', 0.0007],
 };
 
-// Each row: [code, standard, min, max, step, price per extra step]
+// Each row: [code, standard, min, max, step, price per extra step in OMR]
 const fixed = (code, q) => [code, q, q, q, q, 0];
 const removable = (code, q, price = 0) => [code, q, 0, q * 3, q, price]; // can be removed, or doubled / tripled
 const atLeast = (code, q, max, step, price) => [code, q, q, max, step, price];
 const addOn = (code, step, max, price) => [code, 0, 0, max, step, price];
 
 const bread = (...extra) => [fixed('FLOUR', 250), fixed('YEAST', 5), removable('SALT', 5), ...extra];
-const pastry = (...extra) => [fixed('FLOUR', 100), atLeast('BUTTER', 30, 70, 10, 15), fixed('YEAST', 5), ...extra];
-const sandwich = (...extra) => [fixed('BREAD', 2), removable('BUTTER', 10, 10), removable('TOMATO', 30), addOn('CHEESE', 20, 60, 30), removable('MAYO', 15, 10), ...extra];
+const pastry = (...extra) => [fixed('FLOUR', 100), atLeast('BUTTER', 30, 70, 10, 0.15), fixed('YEAST', 5), ...extra];
+const sandwich = (...extra) => [fixed('BREAD', 2), removable('BUTTER', 10, 0.1), removable('TOMATO', 30), addOn('CHEESE', 20, 60, 0.3), removable('MAYO', 15, 0.1), ...extra];
 const cake = (...extra) => [fixed('SPONGE', 90), ...extra];
-const shot = atLeast('COFFEE', 18, 36, 18, 40);
+const shot = atLeast('COFFEE', 18, 36, 18, 0.4);
 const sugar = addOn('SUGAR', 5, 15, 0);
 const iced = (...extra) => [...extra, removable('ICE', 100), sugar];
 const mojito = (...extra) => [fixed('SODA', 200), removable('LEMON', 20), removable('MINT', 5), removable('ICE', 100), sugar, ...extra];
 
 export const RECIPES = {
-  'Classic Sourdough': bread(addOn('SEEDS', 10, 30, 20), addOn('OLIVE', 20, 60, 30)),
-  'Multigrain Sourdough': bread(removable('SEEDS', 20, 20), addOn('OLIVE', 20, 60, 30)),
-  'Olive Sourdough': bread(removable('OLIVE', 30, 30), addOn('CHEESE', 25, 50, 30)),
-  'French Croissant': pastry(removable('SALT', 2), addOn('CHEESE', 25, 50, 30), addOn('CHOC', 10, 30, 20)),
-  'Raspberry Cream Cheese Danish': pastry(removable('CREAMCH', 30, 30), removable('RASP', 20, 35), addOn('ALMOND', 10, 30, 25)),
-  'Mediterranean Danish': pastry(removable('CHEESE', 25, 30), removable('OLIVE', 20, 30), removable('TOMATO', 30, 10)),
-  'Almond Pain au Chocolat': pastry(removable('CHOC', 20, 35), removable('ALMOND', 10, 25)),
-  'Cinnamon Rolls': pastry(removable('CINNAMON', 3, 5), removable('ICING', 15, 10), addOn('ALMOND', 10, 30, 25)),
-  'Croissant Loaf': pastry(addOn('CHOC', 20, 60, 35), addOn('ALMOND', 20, 40, 45)),
-  'Grilled Veg Sandwich': sandwich(fixed('VEG', 80), addOn('OLIVE', 15, 45, 25)),
-  'Chicken Club Sandwich': sandwich(atLeast('CHICKEN', 80, 160, 40, 50)),
-  'Victorian Cake Slice': cake(removable('CREAM', 30, 30), removable('JAM', 15, 15)),
-  'Chocolate Cake Slice': cake(removable('CHOCSAUCE', 20, 25), addOn('CREAM', 30, 60, 30), addOn('CHOC', 10, 30, 20)),
-  'Milk Bread': bread(fixed('MILK', 100), removable('BUTTER', 15, 10), removable('SUGAR', 10)),
-  'Burger Buns': bread(removable('BUTTER', 15, 10), removable('SEEDS', 5, 10)),
+  'Classic Sourdough': bread(addOn('SEEDS', 10, 30, 0.2), addOn('OLIVE', 20, 60, 0.3)),
+  'Multigrain Sourdough': bread(removable('SEEDS', 20, 0.2), addOn('OLIVE', 20, 60, 0.3)),
+  'Olive Sourdough': bread(removable('OLIVE', 30, 0.3), addOn('CHEESE', 25, 50, 0.3)),
+  'French Croissant': pastry(removable('SALT', 2), addOn('CHEESE', 25, 50, 0.3), addOn('CHOC', 10, 30, 0.2)),
+  'Raspberry Cream Cheese Danish': pastry(removable('CREAMCH', 30, 0.3), removable('RASP', 20, 0.35), addOn('ALMOND', 10, 30, 0.25)),
+  'Mediterranean Danish': pastry(removable('CHEESE', 25, 0.3), removable('OLIVE', 20, 0.3), removable('TOMATO', 30, 0.1)),
+  'Almond Pain au Chocolat': pastry(removable('CHOC', 20, 0.35), removable('ALMOND', 10, 0.25)),
+  'Cinnamon Rolls': pastry(removable('CINNAMON', 3, 0.05), removable('ICING', 15, 0.1), addOn('ALMOND', 10, 30, 0.25)),
+  'Croissant Loaf': pastry(addOn('CHOC', 20, 60, 0.35), addOn('ALMOND', 20, 40, 0.45)),
+  'Grilled Veg Sandwich': sandwich(fixed('VEG', 80), addOn('OLIVE', 15, 45, 0.25)),
+  'Chicken Club Sandwich': sandwich(atLeast('CHICKEN', 80, 160, 40, 0.5)),
+  'Victorian Cake Slice': cake(removable('CREAM', 30, 0.3), removable('JAM', 15, 0.15)),
+  'Chocolate Cake Slice': cake(removable('CHOCSAUCE', 20, 0.25), addOn('CREAM', 30, 60, 0.3), addOn('CHOC', 10, 30, 0.2)),
+  'Milk Bread': bread(fixed('MILK', 100), removable('BUTTER', 15, 0.1), removable('SUGAR', 10)),
+  'Burger Buns': bread(removable('BUTTER', 15, 0.1), removable('SEEDS', 5, 0.1)),
   Espresso: [shot, sugar],
-  Americano: [shot, sugar, addOn('MILK', 30, 90, 10)],
-  Cappuccino: [shot, removable('MILK', 150, 10), sugar],
-  Latte: [shot, removable('MILK', 150, 10), sugar],
+  Americano: [shot, sugar, addOn('MILK', 30, 90, 0.1)],
+  Cappuccino: [shot, removable('MILK', 150, 0.1), sugar],
+  Latte: [shot, removable('MILK', 150, 0.1), sugar],
   'Iced Americano': iced(shot),
-  'Iced Latte': iced(shot, atLeast('MILK', 150, 250, 50, 10)),
-  'Hot Chocolate': [fixed('MILK', 180), atLeast('CHOCPOWDER', 20, 40, 10, 20), sugar, addOn('CREAM', 20, 40, 25)],
-  Babyccino: [fixed('MILK', 90), removable('CHOCPOWDER', 2, 5)],
-  'Masala Tea': [fixed('TEA', 5), removable('MILK', 100, 10), removable('SUGAR', 8), removable('GINGER', 3, 5)],
-  'Green Tea': [fixed('GREENTEA', 1), addOn('HONEY', 10, 20, 15), addOn('LEMON', 10, 20, 10)],
-  'Lemon Iced Tea': iced(fixed('TEA', 5), atLeast('LEMON', 20, 40, 10, 10)),
-  'Peach Iced Tea': iced(fixed('TEA', 5), atLeast('PEACH', 25, 50, 25, 20)),
+  'Iced Latte': iced(shot, atLeast('MILK', 150, 250, 50, 0.1)),
+  'Hot Chocolate': [fixed('MILK', 180), atLeast('CHOCPOWDER', 20, 40, 10, 0.2), sugar, addOn('CREAM', 20, 40, 0.25)],
+  Babyccino: [fixed('MILK', 90), removable('CHOCPOWDER', 2, 0.05)],
+  'Masala Tea': [fixed('TEA', 5), removable('MILK', 100, 0.1), removable('SUGAR', 8), removable('GINGER', 3, 0.05)],
+  'Green Tea': [fixed('GREENTEA', 1), addOn('HONEY', 10, 20, 0.15), addOn('LEMON', 10, 20, 0.1)],
+  'Lemon Iced Tea': iced(fixed('TEA', 5), atLeast('LEMON', 20, 40, 10, 0.1)),
+  'Peach Iced Tea': iced(fixed('TEA', 5), atLeast('PEACH', 25, 50, 25, 0.2)),
   'Classic Mojito': mojito(),
-  'Berry Mojito': mojito(atLeast('BERRY', 25, 50, 25, 25)),
+  'Berry Mojito': mojito(atLeast('BERRY', 25, 50, 25, 0.25)),
   'Fresh Orange Juice': [fixed('ORANGE', 300), removable('ICE', 80), sugar],
 };
 

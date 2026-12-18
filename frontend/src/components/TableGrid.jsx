@@ -1,6 +1,7 @@
 import { Box, ButtonBase, Typography } from '@mui/material';
 import { amountOwed, STATUS_LABEL } from '../pricing.js';
 import { tint } from '../theme.js';
+import { t } from '../i18n.js';
 
 export const OPEN_STATUSES = ['HELD', 'NEW', 'IN_PREPARATION', 'READY'];
 
@@ -16,12 +17,12 @@ export default function TableGrid({ count, orders, selected, onPick }) {
             key={number} onClick={() => onPick(number, open)}
             sx={{
               height: 90, flexDirection: 'column', borderRadius: 2, border: '2px solid',
-              borderColor: chosen || open.length ? 'primary.main' : '#E5E7EB', bgcolor: chosen ? 'primary.main' : open.length ? tint : '#fff',
+              borderColor: chosen || open.length ? 'primary.main' : 'var(--line)', bgcolor: chosen ? 'primary.main' : open.length ? tint : 'background.paper',
               color: chosen ? '#fff' : 'text.primary',
             }}
           >
-            <Typography variant="h6" fontWeight={700}>Table {number}</Typography>
-            <Typography variant="caption">{open.length ? `${open[0].status === 'COMPLETED' ? 'To pay' : STATUS_LABEL[open[0].status]}${open.length > 1 ? ` +${open.length - 1}` : ''}` : 'Free'}</Typography>
+            <Typography variant="h6" fontWeight={700}>{t("Table")} {number}</Typography>
+            <Typography variant="caption">{open.length ? t(open[0].status === 'COMPLETED' ? 'To pay' : STATUS_LABEL[open[0].status]) + (open.length > 1 ? ` +${open.length - 1}` : '') : t("Free")}</Typography>
           </ButtonBase>
         );
       })}

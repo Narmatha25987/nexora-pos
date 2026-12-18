@@ -1,10 +1,10 @@
-# Nexora Touch POS - handoff notes (last updated 15 Dec 2026)
+# Nexora Touch POS - handoff notes (last updated 18 Dec 2026, evening)
 
 Read this and README.md before changing anything.
 
 ## What this is
 A separate Touch POS with recipe / ingredient customisation (Foodics-style restaurant and bakery).
-Folder: D:\narmatha\Recipe. Local PostgreSQL database `nexora_touch_pos`. INR now, OMR (3 decimals) later.
+Folder: D:\narmatha\Recipe. Local PostgreSQL database `nexora_touch_pos`. Everything is in OMR (3 decimals, 1 OMR = 1000 baisa) with VAT 5%. There is no INR / exchange-rate logic anywhere.
 It is NOT the Salesb2b / Kayal app. The old billing screen there was only used as a reference for payment modes.
 Stack: Node/Express + Prisma 5.22 (backend, port 4100), React + Vite + MUI (frontend, port 5180),
 shared/ holds the price and recipe rules used by both.
@@ -21,28 +21,80 @@ shared/ holds the price and recipe rules used by both.
 - Ingredient panel: add, reduce or remove ingredients within recipe limits, extra charges, special instructions
 - Collapsible sidebar, Recipes screen, Ingredients screen (Available switch = out of stock)
 - Dine in / takeaway, tables, customers, hold / resume, kitchen statuses, orders list
-- Payments: Cash (with change), UPI, Card, Wallet, Credit (needs customer, settle from Orders > Unpaid), bill print, F9
+- Payments: Cash (with change), Card, Wallet, Credit (needs customer, settle from Orders > Unpaid), bill print, F9
 - "Back: change ingredients" on a sent order until billed, only while New or In preparation; reprint ticket = CHANGED ORDER
 - Login (15 Dec): full-page login in the same style as the other Nexora POS (menu photos behind, Welcome back card, username + password, show/hide, Remember me, Forgot Password note, server status chip). JWT in the Authorization header, bcrypt passwords, `User` table, roles ADMIN / MANAGER / CASHIER. Cashiers do not see Recipes or Ingredients, and the API refuses their changes (403). Log out is at the bottom of the sidebar. A rejected token sends the user back to the login page. `npm run user:add` creates or resets a login.
 - Products, Reports, Settings screens (15 Dec): Products (add / edit / hide, categories), Reports (sales summary by date range), Settings (shop, tables, currency, tax; admin only). Backend: backend/src/admin.js. Products and Reports are for ADMIN / MANAGER, Settings only ADMIN.
-- Sidebar (15 Dec) grouped like the Kayal POS: Sales (Home, Orders, Tables - three views of the POS screen, chosen from the sidebar; the old bottom tabs are gone, only '+ New order' remains), Masters (Customers, Products, Ingredients, Recipes, Inventory - not built), Administration (Reports, Users & Roles, Settings, Sync - not built). Collapse arrow beside the logo. Customers and Users & Roles screens added (backend/src/people.js). Colour theme and sidebar colour pickers in Settings (theme.js: ACCENTS and SIDEBARS, per user in localStorage). Sidebar colours are dark, gradient or light (light ones switch the menu text to navy); the sidebar is 248px wide (72px collapsed). Not brought over from Kayal POS (not a fit for recipes yet): price lists, promotions, sales returns, expense book, shift management, synchronization.
+- Sidebar (15 Dec) grouped like the Kayal POS: Sales (Home, Orders, Tables - three views of the POS screen, chosen from the sidebar; the old bottom tabs are gone, only '+ New order' remains), Masters (Customers, Products, Ingredients, Recipes, Inventory - not built), Administration (Reports, Users & Roles, Settings, Sync - not built). Collapse arrow beside the logo. Customers and Users & Roles screens added (backend/src/people.js). Colour theme and sidebar colour pickers in Settings (theme.js: ACCENTS and SIDEBARS, per user in localStorage). Sidebar colours are dark, gradient or light (light ones switch the menu text to navy); the sidebar is 248px wide (72px collapsed). Not brought over from Kayal POS (not a fit for recipes yet): price lists, sales returns, expense book, shift management, synchronization.
+- Promotions and Loyalty (17 Dec, modelled on the Kayal / Salesb2b POS). Masters > Promotions (ADMIN / MANAGER): 8 offer types - percent off products, flat amount off products, Buy X Get Y free, minimum-bill discount, coupon code, happy hours, weekend / day offer, category discount. Offers apply by themselves at billing, ONLY to the menu price (basePrice) of an item, never to paid extra ingredients, so recipe pricing is unchanged. Per line the biggest product / category offer wins; only the single biggest bill offer applies; every matching Buy X Get Y adds a free line (OrderLine.isFree, price 0, not restored when a held order is reopened - the offer adds it again). Cashier can type a coupon code (Coupon button on the cart). Masters > Loyalty: programs (earn points on the bill amount, as a % of the bill or per visit; spend points as a discount, e.g. 100 points = 1.000 OMR, min points, max discount per bill; welcome points), and a Customer points tab with history and manual adjust (ADMIN). Points are earned when a non-credit payment is saved (credit bills earn when settled), redeemed on the payment dialog (needs a customer), come off before tax. Files: shared/promotions.js, shared/loyalty.js (pure rules + tests), backend/src/offers.js (routes, order quote, payment points), frontend/src/pages/PromotionsPage.jsx and LoyaltyPage.jsx. Orders store promoDiscount, promoDetails, couponCode, pointsRedeemed, pointsDiscount, pointsEarned; order.discount is still only the manual % discount. Migration 20261217020000_promotions_loyalty. Not brought over from Kayal: slab, quantity, combo, mix and match, festival offers, points expiry, membership validity, items / category scoped earning, free-item redemption.
 - seed:recipes adds made-up recipes to products with none (not Oat Milk, Almond Milk, Water Bottle)
 
+## WHERE WE STOPPED (18 Dec, night) - start here
+
+Phases 4, 5 and 6 are built: **Purchase** (5 screens), **Inventory** (7) and **Central Kitchen** (7). Next, in this order: **Payroll** (Phase 8, 5 screens), **Finance & Accounts** (Phase 7, 11 screens, including POS posting), **Reports & Analytics / MIS** additions (4), then the leftovers below. The user's complaint "nothing opens in the menu" was caused by unbuilt (dimmed, planned) tiles; every module still showing "planned" tiles is work still to do.
+
+Before testing on the PC: in `backend` run `npm run db:setup` (new migrations `20261218200000_inventory`, `20261218300000_purchase`, `20261218400000_central_kitchen`), restart the backend, then hard-reload the browser. Prisma was never run by the assistant (engine download blocked): migrations were checked on real PostgreSQL 16 and routes with fake-prisma tests. Report any db:setup error.
+
+Browser note: the user's normal Chrome showed a menu that did not respond, while Edge, Chrome Incognito and the built-in browser worked, so it is a Chrome extension or saved site data on their PC, not the app. They were asked to switch extensions off to find it. Not confirmed yet.
+
+Leftovers: stock is NOT reduced when a sale is made (recipes are not consumed at the POS; CONSUMPTION movements exist only for production batches); no finance posting from GRN/invoices/payments/production; Modifiers are not usable at the POS yet; Orders and Reports are not filtered by outlet; Promotions/Loyalty "Create" buttons issue and four window.confirm popups (see below); translations are machine-written and need a native-speaker review.
+
+## Central Kitchen (18 Dec)
+
+- Code: `backend/src/kitchen.js`; screens in `frontend/src/pages/kitchen/`, shared `components/BatchBoard.jsx` (used by Production and Sub Kitchen) and `components/kitchenKit.jsx`. Translations `rows9.js`. Test `backend/test/kitchen-flow.mjs`.
+- Flow: Outlet requirement (OPEN, PARTIAL, FULFILLED, CANCELLED) -> production plan (required minus kitchen finished stock minus planned batches) -> Batch PLANNED -> COMPLETED (raw materials leave stock at average cost as CONSUMPTION; materials = recipe x produced qty with yield, or typed in via API `materials`) -> quality check (passed + rejected = produced; rejects need a reason; only passed goes to finished stock) -> Distribution (DISPATCHED takes finished goods out of the kitchen, outlet confirms RECEIVED to add them) -> requirement auto-closes.
+- Finished goods have their own ledger `FinishedMovement` (per outlet and product), separate from raw-material stock. Batch cost per unit = material cost / passed qty.
+- Sub Kitchen = batches with kind LOCAL inside any outlet: materials from that outlet's stock, result stays in that outlet, no quality check.
+- The central kitchen is the MAIN outlet. Batches cannot be started for a product without a recipe.
+- Not done: batch labour/overhead cost, selling finished goods at the POS from finished stock (POS does not read it), expiry on finished goods.
+
+## Inventory and Purchase (18 Dec)
+
+- Stock is a ledger: `StockMovement` (signed qty in the ingredient unit, per outlet). On hand = sum. Types: OPENING, PURCHASE, PURCHASE_RETURN, ADJUSTMENT, WASTAGE, TRANSFER_IN/OUT, COUNT, CONSUMPTION and PRODUCTION (last two are not written yet).
+- Code: `backend/src/inventory.js`, `backend/src/purchase.js`; screens in `frontend/src/pages/inventory/` and `pages/purchase/`; shared UI in `components/stockKit.jsx` and `purchaseKit.jsx`. Translations `rows7.js` (inventory) and `rows8.js` (purchase).
+- Purchase flow: Request (PENDING, APPROVED, REJECTED, ORDERED) -> Order (DRAFT, APPROVED, PARTIAL, RECEIVED, CANCELLED) -> GRN (adds stock, weighted-average cost on `Ingredient.costPerUnit`, batch and expiry) -> Supplier invoice (due date = invoice date + supplier terms; payments) -> Return (reduces stock; credit at the GRN price).
+- Buying uses purchase units (kg, litre); stock and API use the ingredient unit. The UI converts with `Ingredient.factor`.
+- Not done yet: stock is NOT reduced when a sale is made (recipes are not consumed at POS), no finance posting from GRN/invoices/payments, FIFO batch consumption, Orders and Reports are not filtered by outlet.
+- Tests: `npm test` in backend (inventory-flow, purchase-flow added). `shared/navigation.test.js` line 21 uses a still-planned page (now `finance/general_ledger`); change it whenever that page gets built.
+
+## Phase 1 of the Bakery & Cafe plan (18 Dec) - sidebar, navigation, permissions
+Full request is the 7-phase "Nexora Bakery & Cafe POS" brief; only Phase 1 is done. Phases 2-7 are NOT started.
+- Menu (redesigned 18 Dec, UI only): shared/navigation.js is the single list of groups and pages (description, status ready/planned, phase, default roles) plus the address helpers (resolveRoute, routePath). frontend/src/Shell.jsx draws a compact sidebar of the 7 modules; components/ModuleLanding.jsx draws a module's tiles; components/Breadcrumb.jsx the breadcrumb. The URL hash (#/<module>/<page>) is the only navigation state, so back / forward work. A wrong, unbuilt or not allowed address opens the module's tiles or the person's start page. frontend/src/navIcons.jsx holds the icons. Adding a built page = set status 'ready' in navigation.js and add one allowedPage('key') line in Shell.jsx.
+- Roles: ADMIN, MANAGER, CASHIER, KITCHEN_STAFF, INVENTORY_MANAGER, ACCOUNTANT (User.role is a plain string, so no data change). shared/permissions.js holds every permission key ("<page>.view" and action keys such as orders.pay), the standard permissions per role, and the rules (an action brings the page it needs; ADMIN is never restricted).
+- Saved changes: table RolePermission (one row per changed role; no row = standard permissions). Table AuditLog records role changes and user create / role change (viewer page is still to do: Administration > Audit Logs). Migration 20261218000000_roles_permissions only adds these two tables.
+- Server: backend/src/permissions.js (needs / needsAny / writesNeed / audit / roleRoutes). Every request loads the person's permissions, so a change applies on the next click. /api/auth/me and login return `permissions`. Routes now check permissions instead of fixed role names (orders.create / pay / discount / void / status, customers, products, ingredients, recipes, promotions, loyalty, reports, settings, users, roles). The standard permissions reproduce what Admin, Manager and Cashier could already do.
+- Screens: Users & Roles has a "Role permissions" tab. Create / edit / delete buttons are hidden when the permission is missing; POS buttons (Kitchen, Void, Discount, Collect Payment, Pay, status) follow orders.* permissions.
+- Tests: `npm test` in backend (shared rules + offers flow + permissions flow) and in frontend (shared rules + menu icon / page checks). Not run against the real PostgreSQL: run `npm run db:setup` once, restart the backend, then log in again (or refresh) so the browser receives `permissions`.
+- Left for later: reading master lists (GET /api/products, /api/ingredients, /api/recipes, /api/categories) is still open to every logged-in user; four window.confirm dialogs remain (Promotions, Loyalty, Recipes, Orders held-cancel) to be replaced by MUI dialogs; kitchen staff still see the POS cart panel on Orders (a kitchen display is a later item); pages not in the 7 phases yet: Reservations, Delivery Orders, Sales History, Employees, Campaigns, Outlet Management, Printer & Receipt, Audit Logs viewer, Sync & Backup.
+
+## OPEN ISSUE (17 Dec evening) - Promotions / Loyalty buttons not working: continue here first
+Symptom (user): the Promotions and Loyalty screens open, but "Create offer" and "Create program" do not work when clicked. The exact on-screen or console error was NOT captured yet.
+Already checked:
+- `npm run db:setup` on the user's PC says "No pending migrations" and generates the Prisma client without errors, so migration 20261217020000_promotions_loyalty is applied and the schema is valid.
+- In a simulated browser (jsdom, mocked API) both dialogs open with no console errors, and `npm run test:offers` (backend, stand-in database) creates an offer and a program through the real routes. So the problem is most likely in the user's running setup or the real database, not the basic code path.
+Not yet confirmed (do these first, tomorrow):
+1. Was the backend restarted (Ctrl+C, `npm run dev`) after `db:setup`, and the browser hard-refreshed (Ctrl+F5)? An old backend has no /api/promotions or /api/loyalty routes.
+2. Ask the user exactly what happens: nothing opens, or the dialog opens and saving fails. Get the browser console error (F12), the Network tab response of POST /api/promotions and POST /api/loyalty/programs, and any red lines in the backend window.
+3. Try the API directly with the real database to see the real error (login first, then POST /api/promotions with title, type PERCENT_DISCOUNT, products [{productId, discountPercent}], startDate and endDate as YYYY-MM-DD). Possible causes not testable here: a Prisma error on the real PostgreSQL (for example the Json columns or the default value on the unused columns), or the user's MUI version differing from the one used in the test.
+4. The Prisma schema could not be checked by the assistant (engine download blocked); `db:setup` succeeding on the user's PC now shows it is valid.
+Do not change recipe pricing code (shared/pricing.js customize) while fixing this.
+
 ## Decisions
+- OMR only (17 Dec): product prices, ingredient costs and extra-ingredient prices (RecipeItem.stepPrice, 'Extra price' on Recipes) are all OMR. Migration 20261217010000_omr_extras converts old extra prices (>= 5, entered in the old currency) by dividing by 100. Seed files hold OMR values.
 - Changing an order that is Ready or Completed is deliberately NOT allowed (user said no on 14 Dec).
 - Prices are always recalculated on the server. Billed orders cannot be changed or cancelled.
-- UPI / Card / Wallet only record an optional reference; no payment gateway.
+- Card / Wallet only record an optional reference; no payment gateway.
 
-## Still to do (suggested order)
+## Still to do (older list)
 1. Ingredient stock quantity: deduct on sale and auto-disable when not enough (today it is a manual switch)
 2. Saved favourites / predefined combinations
 3. Customer display or QR ordering
 4. User management screen (today logins are added with `npm run user:add`), Quick PIN login for counters, and showing who took each order / payment (orders do not store the user yet)
 5. Customers screen, sync, more reports (stock, ingredient usage, cashier-wise), product photo upload
-Not done from the old billing: split payment, separate card / UPI detail fields, store credit, gift card, cheque, bank transfer.
+Not done from the old billing: split payment, separate card detail fields, store credit, gift card, cheque, bank transfer.
 
 ## Testing status
-Shared rule tests (node --test shared/*.test.js) pass. Login routes were tested with a stand-in database (15 checks: wrong password, disabled user, role 403, lockout, 30-day token) and the login page was checked in a browser at desktop and phone width; NOT yet run against the real PostgreSQL. Server routes were checked with a stand-in database and
+Shared rule tests (node --test shared/*.test.js, 19 tests incl. offers and points) pass. `npm run test:offers` in backend runs the promotions + loyalty flow (create offer, preview, order with free item, pay with points, earn, welcome points, credit) against a stand-in database: passes. The new migration and the Promotions / Loyalty screens are NOT yet run on the real PostgreSQL or clicked through in a browser (the frontend does build). Login routes were tested with a stand-in database (15 checks: wrong password, disabled user, role 403, lockout, 30-day token) and the login page was checked in a browser at desktop and phone width; NOT yet run against the real PostgreSQL. Server routes were checked with a stand-in database and
 screens with a mock API. NOT verified by the assistant on the real PostgreSQL, printer or barcode scanner.
 seed:recipes has not been run against a real database.
 Orders completed before payments existed show under Unpaid.
@@ -51,3 +103,31 @@ Orders completed before payments existed show under Unpaid.
 - Do not redesign; keep the layout. Theme is the Kayal / Nexora POS look (orange #F26B21, navy sidebar #1F2A3C, grey page, Inter font), changed on 15 Dec at the user's request. Improve in small steps and keep what works.
 - Never commit or share backend/.env. The folder is not a git repository, so take a copy before big changes.
 - Database changes: add a new hand-written SQL migration under backend/prisma/migrations, then `npm run db:setup`.
+
+## Home page and POS rename (18 Dec)
+- The billing screen (formerly "Home / Dashboard" under Sales) is now **POS** (`pos`, `#/sales/pos`). Its permission `home.view` became `pos.view`; role lists saved earlier still work (mapped in `shared/permissions.js`, `LEGACY`).
+- New top-level **Home** menu item (`dashboard`, `#/home/dashboard`) with today's numbers, live shop status, and charts (sales trend, payment methods, sales by category, top products). Data: `GET /api/dashboard?days=7|30&tz=` in `backend/src/admin.js`, protected by `dashboard.view`.
+- `dashboard.view` defaults to Manager and Accountant (Admin always). Roles with an admin-customised list need it ticked on Users & Roles.
+- Cashiers have no Home access, so they land directly on the POS after login. Groups with `direct: true` open their single page without a tiles screen.
+
+## Language and dark mode (18 Dec)
+- Languages: English, Arabic (right-to-left) and Hindi, chosen in the top bar (also on the login page); stored in `localStorage` key `touchpos.lang`. Dark / light toggle is a pill switch in the top bar (`touchpos.mode`: light | dark | system).
+- Code: `frontend/src/i18n.js` (`t("English text", [values])`, the English text is the key; `{0}` placeholders), `translations/rows1-6.js` (each row `[English, Arabic, Hindi]`) merged in `translations/index.js`, `components/Preferences.jsx` (toggle + language menu), `theme.js` (`buildTheme(accent, sidebar, mode, direction)`, colour variables `--line`, `--track`, `--topbar`, `--soft-bg`), `main.jsx` (right-to-left emotion cache, language and mode state).
+- **Every new screen text must go through `t()` and get a row in a translations file**, otherwise it shows in English. A missing translation never breaks anything.
+- Translations are machine-written: have a native speaker check them (receipts, payment wording first). Only singular / plural, no Arabic dual forms. Server error messages translate only when the text matches a row exactly. Dark mode was swept for hard-coded light colours but check each screen.
+- Not seen on a real device by the assistant: Arabic layout of the receipt and POS screen.
+
+## Menu follows the architecture document (18 Dec)
+- `shared/navigation.js` now has 11 groups: Home, Sales, Masters, Marketing, Purchase, Inventory, Central Kitchen, Finance & Accounts, Payroll, Reports & Analytics, Administration. Items not built are dimmed `planned` tiles with their phase. Phases: 2 Masters + Outlets, 3 Marketing, 4 Purchase, 5 Inventory + KDS, 6 Central Kitchen, 7 Finance, 8 Payroll, 9 Reports / MIS, 10 Currency & Localization.
+- Employees moved from Masters to Payroll (Employee Master); same permission key `employees`.
+- Not built at all yet: purchase, stock, central kitchen, finance, payroll, multi-outlet stock, automatic stock consumption and finance posting from sales.
+
+## Phase 2 masters (18 Dec)
+- Outlets: table `Outlet` (exactly one `isMain`); `Order.outletId` and `User.outletId`. A new order gets the cashier's own outlet, else the main outlet. Old orders and users were set to the main outlet by the migration. Admin only by default (`outlets.edit`). No outlet filtering of reports / orders yet.
+- Categories: `Category.parentId` (two levels only). `GET /api/menu` lists main categories only, with the products of their subcategories. Products page shows `Bakery > Cakes` paths; filtering by a main category includes its subcategories. The old Categories window in Products still works (it sends no parentId, which leaves the position unchanged). Editing categories needs `categories.edit` or `products.edit`.
+- Units: table `Unit` (kind WEIGHT / VOLUME / COUNT / OTHER, factor to the kind's base unit, one base per kind). Making another unit the base rescales the rest. The migration added a unit for every unit text already on ingredients. Ingredient forms suggest units and suppliers (free text still allowed; ingredient unit and supplier are still plain text, not links).
+- Suppliers: table `Supplier`; the migration created one from every distinct supplier name on ingredients.
+- Modifiers: tables `ModifierGroup`, `ModifierOption`, `ProductModifierGroup`. Setup screen only: choosing extras at the POS and charging for them is NOT built yet.
+- Code: `backend/src/phase2.js` (routes and checks), `frontend/src/components/MasterPage.jsx` (generic list + form used by Outlets, Units, Suppliers, Categories), `pages/ModifiersPage.jsx`.
+- Tests: `backend/test/phase2-rules.mjs`, `backend/test/phase2-flow.mjs` (stand-in database), plus the updated permissions / offers flows; run `npm test` in backend.
+- Permissions added: categories.edit, uom.edit, modifiers.edit, suppliers.edit, outlets.edit. Roles with a customised list need them ticked on Users & Roles.

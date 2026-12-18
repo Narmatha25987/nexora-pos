@@ -16,6 +16,8 @@ import PauseCircleOutlineIcon from '@mui/icons-material/PauseCircleOutline';
 import BarChartIcon from '@mui/icons-material/BarChart';
 import { api } from '../api.js';
 import NexoraLogo from '../components/NexoraLogo.jsx';
+import { t } from '../i18n.js';
+import Preferences from '../components/Preferences.jsx';
 
 // Shown one by one under the main tagline.
 const TAGLINES = [
@@ -31,8 +33,8 @@ const TAGLINES = [
 // username + password, Remember me, Forgot Password, Login button and a server status chip. No picture.
 function Brand() {
   return (
-    <Box sx={{ color: '#fff', textAlign: 'left', ml: { md: -9 } }}>
-      <Typography sx={{ fontSize: { xs: 18, md: 26 }, fontWeight: 700 }}>Fresh orders. Made your way.</Typography>
+    <Box sx={{ color: '#fff', textAlign: 'left', ml: { lg: -9 }, minWidth: 0 }}>
+      <Typography sx={{ fontSize: { xs: 18, md: 26 }, fontWeight: 700 }}>{t("Fresh orders. Made your way.")}</Typography>
       <Stack
         component="ul" spacing={1.5}
         sx={{
@@ -49,7 +51,7 @@ function Brand() {
             }}
           >
             <Box sx={{ color: 'primary.main', display: 'flex', width: 34, height: 34, borderRadius: '50%', bgcolor: 'rgba(255,255,255,.1)', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{icon}</Box>
-            <span>{label}</span>
+            <span>{t(label)}</span>
           </Stack>
         ))}
       </Stack>
@@ -70,7 +72,7 @@ function ServerStatus() {
   return (
     <Chip
       size="small" variant="outlined" color={online ? 'success' : 'error'}
-      label={online ? 'Server online' : 'Server offline'}
+      label={online ? t("Server online") : t("Server offline")}
       icon={<Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: online ? 'success.main' : 'error.main', ml: '8px !important' }} />}
     />
   );
@@ -87,7 +89,7 @@ export default function LoginPage({ onLogin }) {
 
   const submit = async (e) => {
     e.preventDefault();
-    if (!username.trim() || !password) { setError('Enter your username and password.'); return; }
+    if (!username.trim() || !password) { setError(t("Enter your username and password.")); return; }
     setBusy(true);
     setError('');
     try {
@@ -101,8 +103,9 @@ export default function LoginPage({ onLogin }) {
 
   return (
     <Box sx={{ position: 'relative', minHeight: '100dvh', display: 'flex', alignItems: 'center', background: (t) => `linear-gradient(135deg, ${darken(t.palette.secondary.main, 0.35)} 0%, ${t.palette.secondary.main} 55%, ${lighten(t.palette.secondary.main, 0.12)} 100%)` }}>
+      <Box sx={{ position: 'absolute', top: 16, insetInlineEnd: 16, zIndex: 3 }}><Preferences /></Box>
     <Box sx={{ position: 'absolute', top: { xs: 20, md: 28 }, left: { xs: 20, md: 40 } }}>
-      <NexoraLogo size={58} subtitle="POINT OF SALE" />
+      <NexoraLogo size={58} subtitle={t("POINT OF SALE")} />
     </Box>
     <Box
       sx={{
@@ -118,25 +121,25 @@ export default function LoginPage({ onLogin }) {
           bgcolor: (t) => alpha(t.palette.background.paper, 0.97), boxShadow: '0 16px 40px rgba(0,0,0,.4)',
         }}
       >
-          <Typography variant="h4" fontWeight={800} textAlign="center">Welcome back</Typography>
-          <Typography color="text.secondary" textAlign="center" sx={{ mb: 5 }}>Sign in to continue to Point of Sale</Typography>
+          <Typography variant="h4" fontWeight={800} textAlign="center">{t("Welcome back")}</Typography>
+          <Typography color="text.secondary" textAlign="center" sx={{ mb: 5 }}>{t("Sign in to continue to Point of Sale")}</Typography>
 
           {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
 
           <Stack spacing={3.25}>
             <TextField
-              label="Username" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus autoComplete="username" fullWidth
+              label={t("Username")} value={username} onChange={(e) => setUsername(e.target.value)} autoFocus autoComplete="username" fullWidth
               slotProps={{ input: { startAdornment: <InputAdornment position="start"><PersonOutlineIcon fontSize="small" color="disabled" /></InputAdornment> } }}
             />
             <TextField
-              label="Password" value={password} onChange={(e) => setPassword(e.target.value)} type={show ? 'text' : 'password'}
+              label={t("Password")} value={password} onChange={(e) => setPassword(e.target.value)} type={show ? 'text' : 'password'}
               autoComplete="current-password" fullWidth
               slotProps={{
                 input: {
                   startAdornment: <InputAdornment position="start"><LockOutlinedIcon fontSize="small" color="disabled" /></InputAdornment>,
                   endAdornment: (
                     <InputAdornment position="end">
-                      <IconButton aria-label={show ? 'Hide password' : 'Show password'} onClick={() => setShow(!show)} edge="end">
+                      <IconButton aria-label={show ? t("Hide password") : t("Show password")} onClick={() => setShow(!show)} edge="end">
                         {show ? <VisibilityOff /> : <Visibility />}
                       </IconButton>
                     </InputAdornment>
@@ -145,14 +148,14 @@ export default function LoginPage({ onLogin }) {
               }}
             />
             <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" rowGap={1}>
-              <FormControlLabel control={<Checkbox checked={remember} onChange={(e) => setRemember(e.target.checked)} />} label="Remember me" />
-              <Link component="button" type="button" underline="hover" onClick={() => setForgot(true)}>Forgot Password?</Link>
+              <FormControlLabel control={<Checkbox checked={remember} onChange={(e) => setRemember(e.target.checked)} />} label={t("Remember me")} />
+              <Link component="button" type="button" underline="hover" onClick={() => setForgot(true)}>{t("Forgot Password?")}</Link>
             </Stack>
             {forgot && (
-              <Alert severity="info" onClose={() => setForgot(false)}>Please ask your manager or administrator to reset your password.</Alert>
+              <Alert severity="info" onClose={() => setForgot(false)}>{t("Please ask your manager or administrator to reset your password.")}</Alert>
             )}
             <Button type="submit" variant="contained" size="large" fullWidth disabled={busy} endIcon={busy ? <CircularProgress size={18} color="inherit" /> : <ArrowForwardIcon />} sx={{ py: 2, fontSize: 17 }}>
-              {busy ? 'Signing in' : 'Login'}
+              {busy ? t("Signing in") : t("Login")}
             </Button>
             <Box display="flex" justifyContent="center"><ServerStatus /></Box>
           </Stack>

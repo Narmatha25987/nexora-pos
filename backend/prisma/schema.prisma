@@ -18,12 +18,18 @@ model Setting {
   tableCount   Int     @default(12)
 }
 
+// parentId: a subcategory sits under one top-level category (two levels only).
 model Category {
-  id        Int       @id @default(autoincrement())
-  name      String    @unique
-  sortOrder Int       @default(0)
-  isActive  Boolean   @default(true)
+  id        Int        @id @default(autoincrement())
+  name      String     @unique
+  sortOrder Int        @default(0)
+  isActive  Boolean    @default(true)
+  parentId  Int?
+  parent    Category?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children  Category[] @relation("CategoryTree")
   products  Product[]
+
+  @@index([parentId])
 }
 
 model Product {
@@ -38,6 +44,11 @@ model Product {
   categoryId Int
   category   Category @relation(fields: [categoryId], references: [id])
   recipe     RecipeItem[]
+  modifierGroups ProductModifierGroup[]
+  batches    ProductionBatch[]
+  finishedMoves FinishedMovement[]
+  requirementLines RequirementLine[]
+  distributionLines DistributionLine[]
 
   @@index([categoryId])
 }
@@ -53,8 +64,17 @@ model Ingredient {
   purchaseUnit String?
   factor       Decimal     @default(1) @db.Decimal(12, 3)
   supplier     String?
+  reorderLevel Decimal     @default(0) @db.Decimal(12, 3)
   isActive     Boolean     @default(true)
   recipeItems RecipeItem[]
+  movements   StockMovement[]
+  requestLines PurchaseRequestLine[]
+  orderLines  PurchaseOrderLine[]
+  grnLines    GrnLine[]
+  returnLines PurchaseReturnLine[]
+  countLines  StockCountLine[]
+  batchMaterials BatchMaterial[]
+  transferLines StockTransferLine[]
 }
 
 // standardQty 0 = an optional add-on. minQty 0 = can be removed.
@@ -93,12 +113,23 @@ model Order {
   changeAmount     Decimal?  @db.Decimal(12, 3)
   paymentReference String?
   paidAt           DateTime?
+  outletId        Int?
+  outlet          Outlet?     @relation(fields: [outletId], references: [id], onDelete: SetNull)
   customerId      Int?
   customerName    String?
   customer        Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
   lines           OrderLine[]
+  // Promotions and loyalty. discount (above) stays the manual % discount only.
+  promoDiscount   Decimal     @default(0) @db.Decimal(12, 3)
+  promoDetails    Json        @default("[]")
+  couponCode      String?
+  pointsRedeemed  Int         @default(0)
+  pointsDiscount  Decimal     @default(0) @db.Decimal(12, 3)
+  pointsEarned    Int         @default(0)
+  loyaltyTxns     LoyaltyTransaction[]
 
   @@index([status])
+  @@index([outletId])
 }
 
 // Name, price and customization are copied here so later recipe changes never alter old orders.
@@ -112,6 +143,7 @@ model OrderLine {
   unitPrice     Decimal @db.Decimal(12, 3)
   customization Json
   instructions  String?
+  isFree        Boolean @default(false)
   order         Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
   @@index([orderId])
@@ -122,10 +154,12 @@ model Customer {
   name      String
   mobile    String   @unique
   createdAt DateTime @default(now())
+  loyaltyPoints Int    @default(0)
   orders    Order[]
+  loyaltyTxns LoyaltyTransaction[]
 }
 
-// Login accounts. role: ADMIN (everything), MANAGER (can edit recipes and ingredients), CASHIER (sell only).
+// Login accounts. role: ADMIN, MANAGER, CASHIER, KITCHEN_STAFF, INVENTORY_MANAGER or ACCOUNTANT (shared/permissions.js).
 model User {
   id           Int      @id @default(autoincrement())
   username     String   @unique
@@ -134,4 +168,541 @@ model User {
   passwordHash String
   isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())
+  outletId     Int?
+  outlet       Outlet?  @relation(fields: [outletId], references: [id], onDelete: SetNull)
+}
+
+// Offers that apply by themselves at billing. type: PERCENT_DISCOUNT, FLAT_DISCOUNT, BUY_X_GET_Y, MIN_BILL_DISCOUNT,
+// COUPON_DISCOUNT, HAPPY_HOURS, WEEKEND_OFFER, CATEGORY_DISCOUNT. They only ever discount the menu price
+// of an item, never the paid extra ingredients.
+model Promotion {
+  id              Int      @id @default(autoincrement())
+  code            String   @unique
+  title           String
+  description     String?
+  type            String
+  discountPercent Decimal? @db.Decimal(5, 2)
+  discountAmount  Decimal? @db.Decimal(12, 3)
+  categoryId      Int?
+  products        Json     @default("[]")
+  buyGetRows      Json     @default("[]")
+  minBillAmount   Decimal? @db.Decimal(12, 3)
+  couponCode      String?
+  applicableDays  String?
+  startTime       String?
+  endTime         String?
+  startDate       DateTime
+  endDate         DateTime
+  isActive        Boolean  @default(true)
+  usageCount      Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+// Points rules. Customers have one points balance (Customer.loyaltyPoints), shared by every active program.
+model LoyaltyProgram {
+  id                    Int      @id @default(autoincrement())
+  code                  String   @unique
+  name                  String
+  description           String?
+  status                String   @default("Active")
+  earnPointsOn          String   @default("total-bill")
+  pointsType            String   @default("fixed")
+  pointsValue           Decimal  @default(0) @db.Decimal(12, 3)
+  billAmount            Decimal  @default(1) @db.Decimal(12, 3)
+  allowPointsRedemption Boolean  @default(true)
+  redemptionPoints      Int      @default(100)
+  redemptionAmount      Decimal  @default(1) @db.Decimal(12, 3)
+  minimumPointsRequired Int      @default(0)
+  maximumDiscountPerBill Decimal @default(0) @db.Decimal(12, 3)
+  welcomePointsEnabled  Boolean  @default(false)
+  welcomePointsValue    Int      @default(0)
+  pointsIssued          Int      @default(0)
+  pointsRedeemed        Int      @default(0)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+}
+
+// Every change of a customer's points. type: EARN, REDEEM, WELCOME or ADJUST. balanceAfter = the balance after this row.
+model LoyaltyTransaction {
+  id           Int      @id @default(autoincrement())
+  customerId   Int
+  orderId      Int?
+  programId    Int?
+  type         String
+  points       Int
+  balanceAfter Int
+  note         String?
+  createdAt    DateTime @default(now())
+  customer     Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  order        Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([customerId])
+}
+
+// What a role may do, when an admin has changed it from the built-in defaults (shared/permissions.js). No row = defaults.
+// permissions is the full list of granted permission keys, for example ["home.view", "orders.pay"]. ADMIN is never stored.
+model RolePermission {
+  role        String   @id
+  permissions Json     @default("[]")
+  updatedBy   String?
+  updatedAt   DateTime @updatedAt
+}
+
+// Who did what and when, for important changes (roles, users; stock, payments and more in later phases).
+model AuditLog {
+  id        Int      @id @default(autoincrement())
+  createdAt DateTime @default(now())
+  userId    Int?
+  username  String?
+  action    String
+  entity    String
+  entityId  String?
+  details   Json     @default("{}")
+
+  @@index([createdAt])
+  @@index([entity, entityId])
+}
+
+// ---- Phase 2 masters ----
+
+// A branch or shop. Exactly one is the main outlet. Orders and users belong to an outlet.
+model Outlet {
+  id        Int      @id @default(autoincrement())
+  code      String   @unique
+  name      String
+  address   String?
+  phone     String?
+  isMain    Boolean  @default(false)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  orders    Order[]
+  users     User[]
+  movements StockMovement[]
+  transfersOut StockTransfer[] @relation("TransferFrom")
+  transfersIn  StockTransfer[] @relation("TransferTo")
+  counts    StockCount[]
+  requests  PurchaseRequest[]
+  batches   ProductionBatch[]
+  finishedMoves FinishedMovement[]
+  requirements OutletRequirement[]
+  distributionsOut Distribution[] @relation("DistFrom")
+  distributionsIn  Distribution[] @relation("DistTo")
+  purchaseOrders PurchaseOrder[]
+  grns      Grn[]
+  purchaseReturns PurchaseReturn[]
+}
+
+// Units of measurement. kind: WEIGHT, VOLUME, COUNT or OTHER. factor = how many of the kind's base unit make one of this
+// unit (g = 1, kg = 1000). The base unit of a kind always has factor 1.
+model Unit {
+  id       Int     @id @default(autoincrement())
+  code     String  @unique
+  name     String
+  kind     String  @default("COUNT")
+  factor   Decimal @default(1) @db.Decimal(14, 6)
+  isBase   Boolean @default(false)
+  isActive Boolean @default(true)
+}
+
+model Supplier {
+  id               Int      @id @default(autoincrement())
+  code             String   @unique
+  name             String
+  contactPerson    String?
+  phone            String?
+  email            String?
+  address          String?
+  vatNumber        String?
+  paymentTermsDays Int      @default(0)
+  notes            String?
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  orders           PurchaseOrder[]
+  grns             Grn[]
+  invoices         SupplierInvoice[]
+  returns          PurchaseReturn[]
+}
+
+// Extras and add-ons ("Extra cheese", "Large size"). multiple: more than one option may be picked. maxSelect 0 = no limit.
+model ModifierGroup {
+  id        Int                    @id @default(autoincrement())
+  name      String                 @unique
+  required  Boolean                @default(false)
+  multiple  Boolean                @default(true)
+  maxSelect Int                    @default(0)
+  sortOrder Int                    @default(0)
+  isActive  Boolean                @default(true)
+  options   ModifierOption[]
+  products  ProductModifierGroup[]
+}
+
+model ModifierOption {
+  id        Int           @id @default(autoincrement())
+  groupId   Int
+  name      String
+  price     Decimal       @default(0) @db.Decimal(12, 3)
+  sortOrder Int           @default(0)
+  isActive  Boolean       @default(true)
+  group     ModifierGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@index([groupId])
+}
+
+model ProductModifierGroup {
+  productId Int
+  groupId   Int
+  product   Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
+  group     ModifierGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@id([productId, groupId])
+}
+
+// ---- Inventory ----
+
+// The stock ledger. Stock on hand = the sum of qty (in the ingredient's own unit) per outlet and ingredient.
+// qty is signed: receipts and found stock are positive, wastage, issues and shortages negative.
+// type: OPENING, PURCHASE, PURCHASE_RETURN, ADJUSTMENT, WASTAGE, TRANSFER_IN, TRANSFER_OUT, COUNT, CONSUMPTION, PRODUCTION.
+model StockMovement {
+  id           Int        @id @default(autoincrement())
+  outletId     Int
+  ingredientId Int
+  qty          Decimal    @db.Decimal(14, 3)
+  type         String
+  unitCost     Decimal?   @db.Decimal(12, 5)
+  reason       String?
+  note         String?
+  refType      String?
+  refId        Int?
+  batchNo      String?
+  expiryDate   DateTime?
+  userId       Int?
+  username     String?
+  createdAt    DateTime   @default(now())
+  outlet       Outlet     @relation(fields: [outletId], references: [id])
+  ingredient   Ingredient @relation(fields: [ingredientId], references: [id])
+
+  @@index([outletId, ingredientId])
+  @@index([type, createdAt])
+  @@index([refType, refId])
+}
+
+model StockTransfer {
+  id           Int                 @id @default(autoincrement())
+  fromOutletId Int
+  toOutletId   Int
+  note         String?
+  username     String?
+  createdAt    DateTime            @default(now())
+  from         Outlet              @relation("TransferFrom", fields: [fromOutletId], references: [id])
+  to           Outlet              @relation("TransferTo", fields: [toOutletId], references: [id])
+  lines        StockTransferLine[]
+}
+
+model StockTransferLine {
+  id           Int           @id @default(autoincrement())
+  transferId   Int
+  ingredientId Int
+  qty          Decimal       @db.Decimal(14, 3)
+  transfer     StockTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  ingredient   Ingredient    @relation(fields: [ingredientId], references: [id])
+
+  @@index([transferId])
+}
+
+// status: DRAFT (being counted) or POSTED (differences moved into stock).
+model StockCount {
+  id        Int              @id @default(autoincrement())
+  outletId  Int
+  status    String           @default("DRAFT")
+  note      String?
+  username  String?
+  createdAt DateTime         @default(now())
+  postedAt  DateTime?
+  outlet    Outlet           @relation(fields: [outletId], references: [id])
+  lines     StockCountLine[]
+}
+
+model StockCountLine {
+  id           Int        @id @default(autoincrement())
+  countId      Int
+  ingredientId Int
+  systemQty    Decimal    @db.Decimal(14, 3)
+  countedQty   Decimal?   @db.Decimal(14, 3)
+  count        StockCount @relation(fields: [countId], references: [id], onDelete: Cascade)
+  ingredient   Ingredient @relation(fields: [ingredientId], references: [id])
+
+  @@unique([countId, ingredientId])
+}
+
+// ---- Purchase ----
+
+// status: PENDING, APPROVED, REJECTED, ORDERED (turned into a purchase order)
+model PurchaseRequest {
+  id          Int                   @id @default(autoincrement())
+  outletId    Int
+  status      String                @default("PENDING")
+  neededBy    DateTime?
+  note        String?
+  username    String?
+  decidedBy   String?
+  decidedAt   DateTime?
+  createdAt   DateTime              @default(now())
+  outlet      Outlet                @relation(fields: [outletId], references: [id])
+  lines       PurchaseRequestLine[]
+  orders      PurchaseOrder[]
+}
+
+model PurchaseRequestLine {
+  id           Int             @id @default(autoincrement())
+  requestId    Int
+  ingredientId Int
+  qty          Decimal         @db.Decimal(14, 3)
+  request      PurchaseRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  ingredient   Ingredient      @relation(fields: [ingredientId], references: [id])
+
+  @@index([requestId])
+}
+
+// status: DRAFT, APPROVED, PARTIAL (some received), RECEIVED, CANCELLED. Quantities and costs are per ingredient unit.
+model PurchaseOrder {
+  id           Int                 @id @default(autoincrement())
+  supplierId   Int
+  outletId     Int
+  requestId    Int?
+  status       String              @default("DRAFT")
+  expectedDate DateTime?
+  note         String?
+  username     String?
+  approvedBy   String?
+  createdAt    DateTime            @default(now())
+  supplier     Supplier            @relation(fields: [supplierId], references: [id])
+  outlet       Outlet              @relation(fields: [outletId], references: [id])
+  request      PurchaseRequest?    @relation(fields: [requestId], references: [id])
+  lines        PurchaseOrderLine[]
+  grns         Grn[]
+}
+
+model PurchaseOrderLine {
+  id           Int           @id @default(autoincrement())
+  orderId      Int
+  ingredientId Int
+  qty          Decimal       @db.Decimal(14, 3)
+  unitCost     Decimal       @db.Decimal(12, 5)
+  receivedQty  Decimal       @default(0) @db.Decimal(14, 3)
+  order        PurchaseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  ingredient   Ingredient    @relation(fields: [ingredientId], references: [id])
+
+  @@index([orderId])
+}
+
+// Goods received. Saving one puts the stock in and updates the ingredient's average cost.
+model Grn {
+  id         Int        @id @default(autoincrement())
+  supplierId Int
+  outletId   Int
+  orderId    Int?
+  deliveryNo String?
+  note       String?
+  username   String?
+  createdAt  DateTime   @default(now())
+  supplier   Supplier   @relation(fields: [supplierId], references: [id])
+  outlet     Outlet     @relation(fields: [outletId], references: [id])
+  order      PurchaseOrder? @relation(fields: [orderId], references: [id])
+  lines      GrnLine[]
+  invoices   SupplierInvoice[]
+  returns    PurchaseReturn[]
+}
+
+model GrnLine {
+  id           Int        @id @default(autoincrement())
+  grnId        Int
+  ingredientId Int
+  qty          Decimal    @db.Decimal(14, 3)
+  unitCost     Decimal    @db.Decimal(12, 5)
+  batchNo      String?
+  expiryDate   DateTime?
+  grn          Grn        @relation(fields: [grnId], references: [id], onDelete: Cascade)
+  ingredient   Ingredient @relation(fields: [ingredientId], references: [id])
+
+  @@index([grnId])
+}
+
+// status: UNPAID, PARTIAL, PAID
+model SupplierInvoice {
+  id          Int               @id @default(autoincrement())
+  supplierId  Int
+  grnId       Int?
+  invoiceNo   String
+  invoiceDate DateTime
+  dueDate     DateTime
+  amount      Decimal           @db.Decimal(14, 3)
+  paidAmount  Decimal           @default(0) @db.Decimal(14, 3)
+  status      String            @default("UNPAID")
+  note        String?
+  username    String?
+  createdAt   DateTime          @default(now())
+  supplier    Supplier          @relation(fields: [supplierId], references: [id])
+  grn         Grn?              @relation(fields: [grnId], references: [id])
+  payments    SupplierPayment[]
+
+  @@unique([supplierId, invoiceNo])
+}
+
+model SupplierPayment {
+  id        Int             @id @default(autoincrement())
+  invoiceId Int
+  amount    Decimal         @db.Decimal(14, 3)
+  method    String          @default("cash")
+  note      String?
+  username  String?
+  createdAt DateTime        @default(now())
+  invoice   SupplierInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+}
+
+model PurchaseReturn {
+  id         Int                  @id @default(autoincrement())
+  supplierId Int
+  outletId   Int
+  grnId      Int?
+  reason     String
+  note       String?
+  username   String?
+  createdAt  DateTime             @default(now())
+  supplier   Supplier             @relation(fields: [supplierId], references: [id])
+  outlet     Outlet               @relation(fields: [outletId], references: [id])
+  grn        Grn?                 @relation(fields: [grnId], references: [id])
+  lines      PurchaseReturnLine[]
+}
+
+model PurchaseReturnLine {
+  id           Int            @id @default(autoincrement())
+  returnId     Int
+  ingredientId Int
+  qty          Decimal        @db.Decimal(14, 3)
+  unitCost     Decimal        @db.Decimal(12, 5)
+  ret          PurchaseReturn @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  ingredient   Ingredient     @relation(fields: [ingredientId], references: [id])
+
+  @@index([returnId])
+}
+
+// ---- Central kitchen ----
+
+// What an outlet needs from the kitchen. status: OPEN, PARTIAL, FULFILLED, CANCELLED.
+model OutletRequirement {
+  id           Int               @id @default(autoincrement())
+  outletId     Int
+  requiredDate DateTime
+  status       String            @default("OPEN")
+  note         String?
+  username     String?
+  createdAt    DateTime          @default(now())
+  outlet       Outlet            @relation(fields: [outletId], references: [id])
+  lines        RequirementLine[]
+  distributions Distribution[]
+}
+
+model RequirementLine {
+  id             Int               @id @default(autoincrement())
+  requirementId  Int
+  productId      Int
+  qty            Decimal           @db.Decimal(14, 3)
+  sentQty        Decimal           @default(0) @db.Decimal(14, 3)
+  requirement    OutletRequirement @relation(fields: [requirementId], references: [id], onDelete: Cascade)
+  product        Product           @relation(fields: [productId], references: [id])
+
+  @@index([requirementId])
+}
+
+// One production run. kind: CENTRAL (central kitchen) or LOCAL (prepared inside an outlet).
+// status: PLANNED, COMPLETED (materials used, output made), CANCELLED.
+// qcStatus: PENDING (waiting for the quality check), PASSED, PARTIAL, FAILED. LOCAL batches pass automatically.
+model ProductionBatch {
+  id           Int                 @id @default(autoincrement())
+  batchNo      String              @unique
+  kind         String              @default("CENTRAL")
+  outletId     Int
+  productId    Int
+  plannedQty   Decimal             @db.Decimal(14, 3)
+  producedQty  Decimal             @default(0) @db.Decimal(14, 3)
+  passedQty    Decimal             @default(0) @db.Decimal(14, 3)
+  rejectedQty  Decimal             @default(0) @db.Decimal(14, 3)
+  status       String              @default("PLANNED")
+  qcStatus     String              @default("PENDING")
+  qcNote       String?
+  materialCost Decimal             @default(0) @db.Decimal(14, 3)
+  note         String?
+  username     String?
+  createdAt    DateTime            @default(now())
+  completedAt  DateTime?
+  checkedAt    DateTime?
+  outlet       Outlet              @relation(fields: [outletId], references: [id])
+  product      Product             @relation(fields: [productId], references: [id])
+  materials    BatchMaterial[]
+
+  @@index([status, qcStatus])
+}
+
+model BatchMaterial {
+  id           Int             @id @default(autoincrement())
+  batchId      Int
+  ingredientId Int
+  qty          Decimal         @db.Decimal(14, 3)
+  unitCost     Decimal         @db.Decimal(12, 5)
+  batch        ProductionBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  ingredient   Ingredient      @relation(fields: [ingredientId], references: [id])
+
+  @@index([batchId])
+}
+
+// Finished goods stock per outlet (products made by the kitchen), separate from raw-material stock.
+// type: PRODUCTION, DISTRIBUTION_OUT, DISTRIBUTION_IN, ADJUSTMENT.
+model FinishedMovement {
+  id        Int      @id @default(autoincrement())
+  outletId  Int
+  productId Int
+  qty       Decimal  @db.Decimal(14, 3)
+  type      String
+  unitCost  Decimal? @db.Decimal(12, 5)
+  refType   String?
+  refId     Int?
+  username  String?
+  createdAt DateTime @default(now())
+  outlet    Outlet   @relation(fields: [outletId], references: [id])
+  product   Product  @relation(fields: [productId], references: [id])
+
+  @@index([outletId, productId])
+}
+
+// status: DISPATCHED (left the kitchen), RECEIVED (the outlet confirmed).
+model Distribution {
+  id             Int                @id @default(autoincrement())
+  fromOutletId   Int
+  toOutletId     Int
+  requirementId  Int?
+  status         String             @default("DISPATCHED")
+  note           String?
+  username       String?
+  receivedBy     String?
+  createdAt      DateTime           @default(now())
+  receivedAt     DateTime?
+  from           Outlet             @relation("DistFrom", fields: [fromOutletId], references: [id])
+  to             Outlet             @relation("DistTo", fields: [toOutletId], references: [id])
+  requirement    OutletRequirement? @relation(fields: [requirementId], references: [id])
+  lines          DistributionLine[]
+}
+
+model DistributionLine {
+  id             Int          @id @default(autoincrement())
+  distributionId Int
+  productId      Int
+  qty            Decimal      @db.Decimal(14, 3)
+  unitCost       Decimal      @default(0) @db.Decimal(12, 5)
+  distribution   Distribution @relation(fields: [distributionId], references: [id], onDelete: Cascade)
+  product        Product      @relation(fields: [productId], references: [id])
+
+  @@index([distributionId])
 }

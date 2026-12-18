@@ -51,21 +51,21 @@ for (const p of await prisma.product.findMany({ where: { barcode: null } })) {
   await prisma.product.update({ where: { id: p.id }, data: { barcode: `890100${String(p.id).padStart(6, '0')}` } });
 }
 
-// Sample recipes. Costs and extra prices are made up - replace them.
+// Sample recipes. Costs and extra prices (OMR) are made up - replace them.
 const INGREDIENTS = {
   'ING-FLOUR': ['Flour', 'g', 0.00035], 'ING-BUTTER': ['Butter', 'g', 0.003], 'ING-YEAST': ['Yeast', 'g', 0.003],
   'ING-SALT': ['Salt', 'g', 0.0002], 'ING-CHEESE': ['Cheese', 'g', 0.0035], 'ING-ALMOND': ['Almonds', 'g', 0.005],
   'ING-CHOC': ['Chocolate Chips', 'g', 0.0075], 'ING-COFFEE': ['Coffee Beans', 'g', 0.007], 'ING-MILK': ['Milk', 'ml', 0.00065],
   'ING-SUGAR': ['Sugar', 'g', 0.00044],
 };
-// [ingredient, standard, min, max, step, price per extra step]
+// [ingredient, standard, min, max, step, price per extra step in OMR]
 const croissant = [
-  ['ING-FLOUR', 100, 100, 100, 100, 0], ['ING-BUTTER', 30, 30, 70, 10, 15], ['ING-YEAST', 5, 5, 5, 5, 0],
-  ['ING-SALT', 2, 0, 2, 2, 0], ['ING-CHOC', 10, 0, 30, 10, 20], ['ING-CHEESE', 0, 0, 50, 25, 30],
-  ['ING-ALMOND', 0, 0, 30, 10, 25],
+  ['ING-FLOUR', 100, 100, 100, 100, 0], ['ING-BUTTER', 30, 30, 70, 10, 0.15], ['ING-YEAST', 5, 5, 5, 5, 0],
+  ['ING-SALT', 2, 0, 2, 2, 0], ['ING-CHOC', 10, 0, 30, 10, 0.2], ['ING-CHEESE', 0, 0, 50, 25, 0.3],
+  ['ING-ALMOND', 0, 0, 30, 10, 0.25],
 ];
 const coffee = [
-  ['ING-COFFEE', 18, 18, 36, 18, 40], ['ING-MILK', 150, 0, 250, 50, 10], ['ING-SUGAR', 0, 0, 15, 5, 0],
+  ['ING-COFFEE', 18, 18, 36, 18, 0.4], ['ING-MILK', 150, 0, 250, 50, 0.1], ['ING-SUGAR', 0, 0, 15, 5, 0],
 ];
 const RECIPES = { 'Butter Sourdough Croissant': croissant, 'Cheese Croissant': croissant, Cappuccino: coffee, Latte: coffee };
 

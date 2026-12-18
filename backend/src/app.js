@@ -1,9 +1,15 @@
 import { canMove, cartTotals, checkPayment, customize } from '../../shared/pricing.js';
 import { adminRoutes } from './admin.js';
 import { peopleRoutes } from './people.js';
-import { adminMayEdit, authRoutes, managersMayEdit, onlyRoles } from './auth.js';
+import { authRoutes } from './auth.js';
+import { needs, needsAny, roleRoutes, writesNeed, writesNeedAny } from './permissions.js';
 import { BadRequest, Forbidden, Unauthorized } from './errors.js';
 import { mastersRoutes } from './masters.js';
+import { phase2Routes } from './phase2.js';
+import { inventoryRoutes } from './inventory.js';
+import { purchaseRoutes } from './purchase.js';
+import { kitchenRoutes } from './kitchen.js';
+import { offerRoutes, postLoyalty, programJson, quoteOffers, redemptionPreview } from './offers.js';
 
 
 const recipeItem = (r) => ({
@@ -21,10 +27,14 @@ const orderJson = (o) => ({
     method: o.paymentMethod, received: Number(o.receivedAmount), change: Number(o.changeAmount),
     reference: o.paymentReference || '', paidAt: o.paidAt,
   } : null,
-  totals: { subtotal: Number(o.subtotal), discount: Number(o.discount), tax: Number(o.tax), total: Number(o.total) },
+  totals: {
+    subtotal: Number(o.subtotal), discount: Number(o.discount), tax: Number(o.tax), total: Number(o.total),
+    promoDiscount: Number(o.promoDiscount), pointsDiscount: Number(o.pointsDiscount),
+  },
+  promos: o.promoDetails || [], couponCode: o.couponCode || '', pointsRedeemed: o.pointsRedeemed, pointsEarned: o.pointsEarned,
   lines: o.lines.map((l) => ({
     id: l.id, productId: l.productId, name: l.name, qty: l.qty, basePrice: Number(l.basePrice),
-    unitPrice: Number(l.unitPrice), changes: l.customization, instructions: l.instructions || '',
+    unitPrice: Number(l.unitPrice), changes: l.customization, instructions: l.instructions || '', isFree: l.isFree,
   })),
 });
 
@@ -35,10 +45,22 @@ export function createApp(prisma, { express, cors, jwtSecret }) {
   app.use(express.json());
   const route = (fn) => (req, res, next) => fn(req, res, next).catch(next);
   authRoutes(app, prisma, route, jwtSecret);
-  app.use(['/api/ingredients', '/api/recipes', '/api/products', '/api/categories'], managersMayEdit());
-  app.use('/api/settings', adminMayEdit());
-  app.use('/api/reports', onlyRoles('ADMIN', 'MANAGER', 'CASHIER'));
-  app.use('/api/users', onlyRoles('ADMIN'));
+  // Page and action permissions (shared/permissions.js). Reading the master lists stays open to every logged-in user because
+  // the POS and several screens use them for pick lists; changing them needs the permission.
+  app.use('/api/ingredients', writesNeed('ingredients.edit'));
+  app.use('/api/recipes', writesNeed('recipes.edit'));
+  app.use('/api/products', writesNeed('products.edit'));
+  app.use('/api/categories', writesNeedAny('categories.edit', 'products.edit'));
+  app.use('/api/outlets', writesNeed('outlets.edit'));
+  app.use('/api/units', writesNeed('uom.edit'));
+  app.use('/api/suppliers', writesNeed('suppliers.edit'));
+  app.use('/api/modifier-groups', writesNeed('modifiers.edit'));
+  app.use('/api/settings', writesNeed('settings.edit'));
+  app.use('/api/reports', needs('reports.view'));
+  app.use('/api/dashboard', needs('dashboard.view'));
+  app.use('/api/users', needs('users.view'), writesNeed('users.edit'));
+  app.use('/api/customers/summary', needs('customers.view'));
+  app.use('/api/customers/all', needs('customers.view'));
   const settings = async () => {
     const s = await prisma.setting.findUnique({ where: { id: 1 } });
     if (!s) throw new BadRequest('No data yet. Run "npm run seed" in the backend folder.');
@@ -54,22 +76,25 @@ export function createApp(prisma, { express, cors, jwtSecret }) {
         include: { products: { where: { isActive: true }, orderBy: { sortOrder: 'asc' }, include: withRecipe } },
       }),
     ]);
+    // The POS shows main categories; the products of an active subcategory are listed under its main category.
+    const top = categories.filter((c) => !c.parentId);
+    const productJson = (p) => ({
+      id: p.id, sku: p.sku, barcode: p.barcode, name: p.name, price: Number(p.price), imageUrl: p.imageUrl,
+      recipe: p.recipe.map(recipeItem),
+    });
     res.json({
       settings: setting,
-      categories: categories.map((c) => ({
+      categories: top.map((c) => ({
         id: c.id,
         name: c.name,
-        products: c.products.map((p) => ({
-          id: p.id, sku: p.sku, barcode: p.barcode, name: p.name, price: Number(p.price), imageUrl: p.imageUrl,
-          recipe: p.recipe.map(recipeItem),
-        })),
+        products: [...c.products, ...categories.filter((k) => k.parentId === c.id).flatMap((k) => k.products)].map(productJson),
       })),
     });
   }));
 
   // Prices are always recalculated here: the screen's amounts are never trusted.
-  app.post('/api/orders', route(async (req, res) => {
-    const { lines, type, tableNo, note, discountPercent = 0, customerId, hold, heldId, amendId } = req.body || {};
+  app.post('/api/orders', needs('orders.create'), route(async (req, res) => {
+    const { lines, type, tableNo, note, discountPercent = 0, customerId, hold, heldId, amendId, couponCode } = req.body || {};
     if (amendId && (hold || heldId)) throw new BadRequest('A sent order cannot be put on hold.');
     const orderType = type === 'TAKEAWAY' ? 'TAKEAWAY' : 'DINE_IN';
     const table = orderType === 'DINE_IN' ? String(tableNo || '').slice(0, 20) : '';
@@ -96,15 +121,26 @@ export function createApp(prisma, { express, cors, jwtSecret }) {
         customization: result.changes, instructions: String(l.instructions || '').slice(0, 300) || null,
       };
     });
+    // Offers (promotions) only discount the menu price. A Buy X Get Y gift is added as a free line.
+    const offers = await quoteOffers(prisma, {
+      rows: rows.map((r) => ({ productId: r.productId, qty: r.qty, basePrice: Number(r.basePrice), unitPrice: r.unitPrice })),
+      couponCode, decimals,
+    });
+    for (const f of offers.freeItems) {
+      rows.push({ productId: f.productId, name: f.product.name, qty: f.qty, basePrice: f.product.price, unitPrice: 0, customization: [], instructions: null, isFree: true });
+    }
     const pct = Math.min(100, Math.max(0, Number(discountPercent) || 0));
-    const totals = cartTotals(rows, pct, taxPercent, decimals);
+    if (pct > 0 && !req.permissions.has('orders.discount')) throw new Forbidden('You do not have permission to give a discount.');
+    const { subtotal, discount, tax, total } = cartTotals(rows, pct, taxPercent, decimals, { promo: offers.promoDiscount });
     const customer = customerId ? await prisma.customer.findUnique({ where: { id: Number(customerId) || 0 } }) : null;
     if (customerId && !customer) throw new BadRequest('That customer no longer exists.');
     const data = {
       type: orderType, tableNo: table || null, status: hold ? 'HELD' : 'NEW',
-      note: String(note || '').slice(0, 300) || null, discountPercent: pct, ...totals,
+      note: String(note || '').slice(0, 300) || null, discountPercent: pct, subtotal, discount, tax, total,
+      promoDiscount: offers.promoDiscount, promoDetails: offers.applied, couponCode: String(couponCode || '').trim().toUpperCase().slice(0, 30) || null,
       customerId: customer?.id ?? null, customerName: customer?.name ?? null,
     };
+    const outletId = req.user.outletId ?? (await prisma.outlet.findFirst({ where: { isMain: true }, select: { id: true } }))?.id ?? null;
 
     let order;
     if (heldId || amendId) {
@@ -119,20 +155,20 @@ export function createApp(prisma, { express, cors, jwtSecret }) {
         return tx.order.findUnique({ where: { id }, include: { lines: true } });
       });
     } else {
-      order = await prisma.order.create({ data: { ...data, lines: { create: rows } }, include: { lines: true } });
+      order = await prisma.order.create({ data: { ...data, outletId, lines: { create: rows } }, include: { lines: true } });
     }
     res.status(201).json(orderJson(order));
   }));
 
-  app.get('/api/customers', route(async (req, res) => {
+  app.get('/api/customers', needsAny('orders.create', 'customers.view'), route(async (req, res) => {
     const term = String(req.query.search || '').trim();
     res.json(await prisma.customer.findMany({
       where: term ? { OR: [{ name: { contains: term, mode: 'insensitive' } }, { mobile: { contains: term } }] } : {},
-      orderBy: { name: 'asc' }, take: 20, select: { id: true, name: true, mobile: true },
+      orderBy: { name: 'asc' }, take: 20, select: { id: true, name: true, mobile: true, loyaltyPoints: true },
     }));
   }));
 
-  app.post('/api/customers', route(async (req, res) => {
+  app.post('/api/customers', needsAny('orders.create', 'customers.edit'), route(async (req, res) => {
     const name = String(req.body?.name || '').trim().slice(0, 80);
     const mobile = String(req.body?.mobile || '').replace(/[\s-]/g, '');
     if (!name || !/^\+?\d{8,15}$/.test(mobile)) throw new BadRequest('Enter a name and a mobile number (8 to 15 digits).');
@@ -145,32 +181,56 @@ export function createApp(prisma, { express, cors, jwtSecret }) {
     }
   }));
 
-  app.get('/api/orders', route(async (req, res) => {
+  app.get('/api/orders', needsAny('pos.view', 'orders.view', 'tables.view'), route(async (req, res) => {
     const orders = await prisma.order.findMany({ orderBy: { id: 'desc' }, take: 200, include: { lines: true } });
     res.json(orders.map(orderJson));
   }));
 
-  app.patch('/api/orders/:id/status', route(async (req, res) => {
+  app.patch('/api/orders/:id/status', needs('orders.status'), route(async (req, res) => {
     const id = Number(req.params.id) || 0;
     const to = req.body?.status;
     const order = await prisma.order.findUnique({ where: { id } });
     if (!order) throw new BadRequest('Order not found.');
     if (!canMove(order.status, to)) throw new BadRequest('This order cannot move to that status.');
+    if (to === 'CANCELLED' && !req.permissions.has('orders.void')) throw new Forbidden('You do not have permission to void orders.');
     if (to === 'CANCELLED' && order.paymentMethod) throw new BadRequest('A billed order cannot be cancelled.');
     const updated = await prisma.order.update({ where: { id }, data: { status: to }, include: { lines: true } });
     res.json(orderJson(updated));
   }));
 
-  app.post('/api/orders/:id/payment', route(async (req, res) => {
+  app.post('/api/orders/:id/payment', needs('orders.pay'), route(async (req, res) => {
     const id = Number(req.params.id) || 0;
-    const { method, received, reference, customerId } = req.body || {};
+    const { method, received, reference, customerId, redeemPoints } = req.body || {};
     const order = await prisma.order.findUnique({ where: { id } });
     if (!order || ['HELD', 'CANCELLED'].includes(order.status)) throw new BadRequest('This order cannot be billed.');
     if (order.paymentMethod && (order.paymentMethod !== 'credit' || method === 'credit')) throw new BadRequest('This order is already billed.');
-    const { decimals } = await settings();
+    const { decimals, taxPercent } = await settings();
+
+    // Loyalty points the customer wants to spend on this bill. They come off before tax, like any discount.
+    let total = Number(order.total);
+    const spend = { points: 0, amount: 0, tax: Number(order.tax) };
+    const wanted = Math.floor(Number(redeemPoints) || 0);
+    if (wanted > 0) {
+      if (method === 'credit' || order.paymentMethod) throw new BadRequest('Points cannot be used on a credit bill.');
+      if (!order.customerId) throw new BadRequest('Add a customer to use loyalty points.');
+      const [customer, programs] = await Promise.all([
+        prisma.customer.findUnique({ where: { id: order.customerId } }),
+        prisma.loyaltyProgram.findMany({ where: { status: 'Active', allowPointsRedemption: true }, orderBy: { id: 'asc' } }),
+      ]);
+      const before = Math.round((Number(order.subtotal) - Number(order.promoDiscount) - Number(order.discount)) * 1000) / 1000;
+      try {
+        const preview = redemptionPreview(programs[0] ? programJson(programs[0]) : null, customer.loyaltyPoints, wanted, before, decimals);
+        const after = cartTotals([{ unitPrice: Number(order.subtotal), qty: 1 }], Number(order.discountPercent), taxPercent, decimals, { promo: Number(order.promoDiscount), points: preview.amount });
+        Object.assign(spend, { points: preview.points, amount: preview.amount, tax: after.tax });
+        total = after.total;
+      } catch (error) {
+        throw new BadRequest(error.message);
+      }
+    }
+
     let amounts;
     try {
-      amounts = checkPayment(Number(order.total), method, received, decimals);
+      amounts = checkPayment(total, method, received, decimals);
     } catch (error) {
       throw new BadRequest(error.message);
     }
@@ -178,20 +238,39 @@ export function createApp(prisma, { express, cors, jwtSecret }) {
       paymentMethod: method, receivedAmount: amounts.received, changeAmount: amounts.change,
       paymentReference: String(reference || '').trim().slice(0, 120) || null, paidAt: new Date(),
     };
+    if (spend.points > 0) Object.assign(data, { total, tax: spend.tax, pointsRedeemed: spend.points, pointsDiscount: spend.amount });
     if (method === 'credit' && !order.customerId) {
       const customer = await prisma.customer.findUnique({ where: { id: Number(customerId) || 0 } });
       if (!customer) throw new BadRequest('Add a customer before giving credit.');
       Object.assign(data, { customerId: customer.id, customerName: customer.name });
     }
     // The old value is part of the condition, so two tills cannot bill the same order twice.
-    const done = await prisma.order.updateMany({ where: { id, paymentMethod: order.paymentMethod ?? null }, data });
-    if (done.count === 0) throw new BadRequest('This order was just billed on another screen.');
-    res.json(orderJson(await prisma.order.findUnique({ where: { id }, include: { lines: true } })));
+    // The payment, the points and the offer counts are saved together or not at all.
+    const loyalty = await prisma.$transaction(async (tx) => {
+      const done = await tx.order.updateMany({ where: { id, paymentMethod: order.paymentMethod ?? null }, data });
+      if (done.count === 0) throw new BadRequest('This order was just billed on another screen.');
+      if (!order.paymentMethod) {
+        for (const promo of Array.isArray(order.promoDetails) ? order.promoDetails : []) {
+          await tx.promotion.updateMany({ where: { id: promo.id }, data: { usageCount: { increment: 1 } } });
+        }
+      }
+      if (method === 'credit' || !order.customerId) return { earned: 0, balance: null };
+      const result = await postLoyalty(tx, { order, customerId: order.customerId, pointsRedeemed: spend.points, finalTotal: total, decimals });
+      if (result.earned > 0) await tx.order.update({ where: { id }, data: { pointsEarned: result.earned } });
+      return result;
+    });
+    res.json({ ...orderJson(await prisma.order.findUnique({ where: { id }, include: { lines: true } })), pointsBalance: loyalty.balance });
   }));
 
+  roleRoutes(app, prisma, route);
   mastersRoutes(app, prisma, route);
+  phase2Routes(app, prisma, route);
+  inventoryRoutes(app, prisma, route);
+  purchaseRoutes(app, prisma, route);
+  kitchenRoutes(app, prisma, route);
   adminRoutes(app, prisma, route);
   peopleRoutes(app, prisma, route);
+  offerRoutes(app, prisma, route);
 
   app.use((error, req, res, next) => {
     if (error instanceof BadRequest) return res.status(400).json({ error: error.message });

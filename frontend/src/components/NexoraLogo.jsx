@@ -1,4 +1,5 @@
 import { Box, Typography } from '@mui/material';
+import { t } from '../i18n.js';
 
 // Nexora flame mark (same shape as the other Nexora apps), with the NEXORA wordmark when there is room.
 const FLAME_PATHS = [
@@ -31,7 +32,7 @@ export default function NexoraLogo({ size = 36, showText = true, textColor = '#f
           <Typography sx={{ color: textColor, fontWeight: 800, fontSize: size * 0.5, letterSpacing: '0.12em', lineHeight: 1 }}>
             NEX<Box component="span" sx={{ color: '#FF6A03' }}>O</Box>RA
           </Typography>
-          <Typography sx={{ color: textColor, opacity: 0.8, fontWeight: 700, fontSize: size * 0.27, letterSpacing: '0.25em', mt: 0.5 }}>{subtitle}</Typography>
+          <Typography sx={{ color: textColor, opacity: 0.8, fontWeight: 700, fontSize: size * 0.27, letterSpacing: '0.25em', mt: 0.5 }}>{t(subtitle)}</Typography>
         </Box>
       )}
     </Box>

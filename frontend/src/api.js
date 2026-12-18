@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { clearSession, getToken } from './auth.js';
 
 export async function api(url, options = {}) {
@@ -12,6 +13,6 @@ export async function api(url, options = {}) {
     clearSession();
     window.dispatchEvent(new Event('auth:expired'));
   }
-  if (!response.ok || body === null) throw new Error(body?.error || 'Cannot reach the backend. Is it running?');
+  if (!response.ok || body === null) throw new Error(t(body?.error || 'Cannot reach the backend. Is it running?'));
   return body;
 }

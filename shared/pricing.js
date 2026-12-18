@@ -1,5 +1,5 @@
 // Price rules used by BOTH the screen and the server, so the two can never disagree.
-// All maths in whole minor units (paise / baisa).
+// All maths in whole minor units (baisa; 1 OMR = 1000 baisa).
 export const toMinor = (amount, decimals) => Math.round(Number(amount) * 10 ** decimals);
 export const fromMinor = (value, decimals) => value / 10 ** decimals;
 
@@ -38,13 +38,23 @@ export function describeChange(c) {
   return `Less ${c.name} (${c.finalQty} ${c.unit})`;
 }
 
-export function cartTotals(lines, discountPercent, taxPercent, decimals) {
+/**
+ * promo / points (optional, in money) are offer and loyalty-points discounts taken off first; the manual discount %
+ * then applies to what is left and tax is charged on the final amount. Without them this is the plain total.
+ */
+export function cartTotals(lines, discountPercent, taxPercent, decimals, extra) {
   const subtotal = lines.reduce((sum, l) => sum + toMinor(l.unitPrice, decimals) * l.qty, 0);
+  const promo = Math.min(subtotal, Math.max(0, toMinor(extra?.promo || 0, decimals)));
+  const points = Math.min(subtotal - promo, Math.max(0, toMinor(extra?.points || 0, decimals)));
   const pct = Math.min(100, Math.max(0, Number(discountPercent) || 0));
-  const discount = Math.round((subtotal * pct) / 100);
-  const tax = Math.round(((subtotal - discount) * taxPercent) / 100);
+  const discount = Math.round(((subtotal - promo) * pct) / 100);
+  const taxable = subtotal - promo - discount - points;
+  const tax = Math.round((taxable * taxPercent) / 100);
   const back = (v) => fromMinor(v, decimals);
-  return { subtotal: back(subtotal), discount: back(discount), tax: back(tax), total: back(subtotal - discount + tax) };
+  return {
+    subtotal: back(subtotal), discount: back(discount), tax: back(tax), total: back(taxable + tax),
+    ...(extra ? { promo: back(promo), points: back(points) } : {}),
+  };
 }
 
 /** A product is sold out when an ingredient it cannot do without is unavailable. */

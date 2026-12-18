@@ -4,7 +4,7 @@ import { BadRequest } from './errors.js';
 const ingredientJson = (i) => ({
   id: i.id, sku: i.sku, name: i.name, unit: i.unit, costPerUnit: Number(i.costPerUnit), barcode: i.barcode || '',
   category: i.category || '', purchaseUnit: i.purchaseUnit || '', factor: Number(i.factor), supplier: i.supplier || '',
-  isActive: i.isActive,
+  reorderLevel: Number(i.reorderLevel ?? 0), isActive: i.isActive,
 });
 
 function ingredientData(body = {}) {
@@ -13,11 +13,12 @@ function ingredientData(body = {}) {
     sku: text('sku', 40), name: text('name'), unit: text('unit', 10),
     barcode: text('barcode', 60) || null, category: text('category') || null,
     purchaseUnit: text('purchaseUnit', 10) || null, supplier: text('supplier') || null,
-    factor: Number(body.factor), costPerUnit: Number(body.costPerUnit), isActive: body.isActive !== false,
+    factor: Number(body.factor), costPerUnit: Number(body.costPerUnit), reorderLevel: Number(body.reorderLevel ?? 0) || 0, isActive: body.isActive !== false,
   };
   if (!data.sku || !data.name || !data.unit) throw new BadRequest('Code, name and ingredient unit are required.');
   if (!(data.factor > 0)) throw new BadRequest('Conversion factor must be more than 0.');
   if (!(data.costPerUnit >= 0)) throw new BadRequest('Cost must be 0 or more.');
+  if (data.reorderLevel < 0) throw new BadRequest('Reorder level must be 0 or more.');
   return data;
 }
 

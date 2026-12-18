@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Box, ButtonBase, Chip, Typography } from '@mui/material';
 import TuneIcon from '@mui/icons-material/Tune';
 import { money, soldOut } from '../pricing.js';
+import { t } from '../i18n.js';
 
 // "Butter Sourdough Croissant" -> "butter-sourdough-croissant"
 export const photoName = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -24,7 +25,7 @@ export default function ProductTile({ product, settings, onClick }) {
       }}
     >
       {/* 4:3 matches the 400 x 300 photos, so nothing is cropped. */}
-      <Box sx={{ position: 'relative', width: '100%', aspectRatio: '4 / 3', bgcolor: '#EEF0F3', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <Box sx={{ position: 'relative', width: '100%', aspectRatio: '4 / 3', bgcolor: 'var(--track)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         {index < sources.length ? (
           <Box
             component="img" src={sources[index]} alt="" loading="lazy" onError={() => setIndex(index + 1)}
@@ -34,7 +35,7 @@ export default function ProductTile({ product, settings, onClick }) {
           <Typography variant="h4" fontWeight={700} color="secondary" sx={{ opacity: 0.35 }}>{product.name[0]}</Typography>
         )}
         <Chip
-          size="small" label={out ? 'Sold out' : 'Available'} color={out ? 'error' : 'success'}
+          size="small" label={out ? t("Sold out") : t("Available")} color={out ? 'error' : 'success'}
           sx={{ position: 'absolute', top: 6, left: 6, height: 20, fontSize: 11, fontWeight: 700 }}
         />
       </Box>
@@ -47,7 +48,7 @@ export default function ProductTile({ product, settings, onClick }) {
         </Typography>
         <Typography color="primary" fontWeight={800}>{money(product.price, settings)}</Typography>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, height: 18, color: 'secondary.main' }}>
-          {customizable && (<><TuneIcon sx={{ fontSize: 14 }} /><Typography variant="caption" fontWeight={700}>Customizable</Typography></>)}
+          {customizable && (<><TuneIcon sx={{ fontSize: 14 }} /><Typography variant="caption" fontWeight={700}>{t("Customizable")}</Typography></>)}
         </Box>
       </Box>
     </ButtonBase>

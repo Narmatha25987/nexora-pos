@@ -1,8 +1,9 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import { BadRequest, Forbidden, Unauthorized } from './errors.js';
+import { BadRequest, Unauthorized } from './errors.js';
+import { loadPermissions } from './permissions.js';
 
-export const userJson = (u) => ({ id: u.id, username: u.username, name: u.name, role: u.role });
+export const userJson = (u) => ({ id: u.id, username: u.username, name: u.name, role: u.role, outletId: u.outletId ?? null });
 
 // Compared when the username does not exist, so a wrong user and a wrong password take the same time.
 const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', 10);
@@ -36,7 +37,7 @@ export function authRoutes(app, prisma, route, jwtSecret) {
     }
     failures.delete(key);
     const token = jwt.sign({ sub: user.id }, jwtSecret, { expiresIn: remember ? '30d' : '12h' });
-    res.json({ token, user: userJson(user) });
+    res.json({ token, user: { ...userJson(user), permissions: await loadPermissions(prisma, user.role) } });
   }));
 
   // Everything registered after this line needs a valid token.
@@ -51,27 +52,11 @@ export function authRoutes(app, prisma, route, jwtSecret) {
     // Read on every request so a disabled account or a changed role takes effect at once.
     const user = await prisma.user.findUnique({ where: { id: Number(id) || 0 } });
     if (!user || !user.isActive) throw new Unauthorized('Please log in again.');
-    req.user = userJson(user);
+    const permissions = await loadPermissions(prisma, user.role);
+    req.user = { ...userJson(user), permissions };
+    req.permissions = new Set(permissions);
     next();
   }));
 
   app.get('/api/auth/me', (req, res) => res.json(req.user));
-}
-
-// Recipes and ingredients can be read by everyone but only changed by an admin or manager.
-export function managersMayEdit() {
-  return (req, res, next) => {
-    if (req.method === 'GET' || ['ADMIN', 'MANAGER'].includes(req.user?.role)) return next();
-    next(new Forbidden('Only a manager or admin can change this.'));
-  };
-}
-
-// Only the listed roles may use these paths at all.
-export function onlyRoles(...roles) {
-  return (req, res, next) => (roles.includes(req.user?.role) ? next() : next(new Forbidden('You do not have permission to open this.')));
-}
-
-// Everyone may read, only an admin may change.
-export function adminMayEdit() {
-  return (req, res, next) => (req.method === 'GET' || req.user?.role === 'ADMIN' ? next() : next(new Forbidden('Only an admin can change this.')));
 }

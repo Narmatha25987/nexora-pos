@@ -1,17 +1,18 @@
 import bcrypt from 'bcryptjs';
 import { BadRequest } from './errors.js';
-import { onlyRoles, userJson } from './auth.js';
+import { ROLE_KEYS } from '../../shared/permissions.js';
+import { userJson } from './auth.js';
+import { needs } from './permissions.js';
 
 const text = (value, max) => String(value ?? '').trim().slice(0, max);
 const round = (n) => Math.round(n * 1000) / 1000;
-const ROLES = ['ADMIN', 'MANAGER', 'CASHIER'];
+const ROLES = ROLE_KEYS;
 
 // Customers master (list with sales, edit) and the Users & Roles master.
 export function peopleRoutes(app, prisma, route) {
-  const managers = onlyRoles('ADMIN', 'MANAGER');
 
   // Billed, not cancelled. The POS customer picker keeps using GET/POST /api/customers.
-  app.get('/api/customers/all', managers, route(async (req, res) => {
+  app.get('/api/customers/all', needs('customers.view'), route(async (req, res) => {
     const billed = { customerId: { not: null }, paymentMethod: { not: null }, status: { not: 'CANCELLED' } };
     const [customers, totals, credit] = await Promise.all([
       prisma.customer.findMany({ orderBy: { name: 'asc' } }),
@@ -27,7 +28,7 @@ export function peopleRoutes(app, prisma, route) {
     })));
   }));
 
-  app.put('/api/customers/:id', managers, route(async (req, res) => {
+  app.put('/api/customers/:id', needs('customers.edit'), route(async (req, res) => {
     const name = text(req.body?.name, 80);
     const mobile = String(req.body?.mobile || '').replace(/[\s-]/g, '');
     if (!name || !/^\+?\d{8,15}$/.test(mobile)) throw new BadRequest('Enter a name and a mobile number (8 to 15 digits).');
@@ -42,14 +43,13 @@ export function peopleRoutes(app, prisma, route) {
   }));
 
   // ---- Users & Roles (admin only) ----
-  const admin = onlyRoles('ADMIN');
   const full = (u) => ({ ...userJson(u), isActive: u.isActive, createdAt: u.createdAt });
 
-  app.get('/api/users', admin, route(async (req, res) => {
+  app.get('/api/users', needs('users.view'), route(async (req, res) => {
     res.json((await prisma.user.findMany({ orderBy: [{ isActive: 'desc' }, { name: 'asc' }] })).map(full));
   }));
 
-  app.post('/api/users', admin, route(async (req, res) => {
+  app.post('/api/users', needs('users.edit'), route(async (req, res) => {
     const username = text(req.body?.username, 40).toLowerCase();
     const name = text(req.body?.name, 60);
     const role = req.body?.role;
@@ -67,7 +67,7 @@ export function peopleRoutes(app, prisma, route) {
     }
   }));
 
-  app.put('/api/users/:id', admin, route(async (req, res) => {
+  app.put('/api/users/:id', needs('users.edit'), route(async (req, res) => {
     const id = Number(req.params.id) || 0;
     const user = await prisma.user.findUnique({ where: { id } });
     if (!user) throw new BadRequest('User not found.');

@@ -75,47 +75,160 @@ export function saveSidebar(userId, key) {
   } catch { /* storage blocked: the choice lasts until the page is closed */ }
 }
 
+// Light / dark / follow the device. Kept on this device (not per user) like the language.
+export const MODES = ['light', 'dark', 'system'];
+const MODE_KEY = 'touchpos.mode';
+export function loadMode() {
+  try { const saved = localStorage.getItem(MODE_KEY); return MODES.includes(saved) ? saved : 'light'; } catch { return 'light'; }
+}
+export function saveMode(mode) {
+  try { localStorage.setItem(MODE_KEY, mode); } catch { /* storage blocked: lasts until the page closes */ }
+}
+export const prefersDark = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches;
+export const resolveMode = (mode, systemDark = prefersDark()) => (mode === 'system' ? (systemDark ? 'dark' : 'light') : mode);
+export const ColorModeContext = createContext({ mode: 'light', resolved: 'light', setMode: () => {} });
+export const useColorMode = () => useContext(ColorModeContext);
+
 export const AccentContext = createContext({ accent: DEFAULT_ACCENT, setAccent: () => {}, sidebar: DEFAULT_SIDEBAR, setSidebar: () => {} });
 export const useAccent = () => useContext(AccentContext);
 
-export function buildTheme(accentKey = DEFAULT_ACCENT, sidebarKey = DEFAULT_SIDEBAR) {
+const FONTS = '"Inter", "Noto Sans Arabic", "Noto Sans Devanagari", "Segoe UI", "Nirmala UI", "Roboto", "Helvetica", "Arial", sans-serif';
+
+// mode: 'light' or 'dark' (already resolved); direction: 'rtl' for Arabic.
+export function buildTheme(accentKey = DEFAULT_ACCENT, sidebarKey = DEFAULT_SIDEBAR, mode = 'light', direction = 'ltr') {
   const main = accentColor(accentKey);
+  const dark = mode === 'dark';
+  const ink = dark ? '#E7EAF1' : '#1F2A3C';
+  const line = dark ? 'rgba(255,255,255,.10)' : '#E8EBF1';
+  const track = dark ? 'rgba(255,255,255,.08)' : '#EEF0F5';
+  const field = dark ? 'rgba(255,255,255,.04)' : '#fff';
+  const fieldLine = dark ? '#3A4358' : '#DCE0E8';
+  const paper = dark ? '#161C2A' : '#fff';
+  const page = dark ? '#0E1320' : '#F5F6FA';
+  // Soft, layered shadows: cards float a little instead of sitting flat on the page.
+  const shadowSm = dark ? '0 1px 2px rgba(0,0,0,.4)' : '0 1px 2px rgba(16,24,40,.04), 0 1px 3px rgba(16,24,40,.06)';
+  const shadowMd = dark ? '0 12px 24px -6px rgba(0,0,0,.55)' : '0 4px 6px -2px rgba(16,24,40,.05), 0 12px 24px -6px rgba(16,24,40,.10)';
+  const shadowLg = dark ? '0 24px 48px -12px rgba(0,0,0,.7)' : '0 24px 48px -12px rgba(16,24,40,.22)';
+  const soft = (c, a = 0.12) => alpha(c, a);
+  const chipText = (light, darkText) => (dark ? darkText : light);
   return createTheme({
+    direction,
     palette: {
-      primary: { main, contrastText: '#fff' },
-      secondary: { main: sidebarColor(sidebarKey), contrastText: '#fff' },
+      mode,
+      primary: { main, light: lighten(main, 0.25), dark: darken(main, 0.2), contrastText: '#fff' },
+      // "secondary" is the sidebar colour; on a dark page it would be unreadable as text, so it turns light there.
+      secondary: { main: dark ? '#C9D2E3' : sidebarColor(sidebarKey), contrastText: dark ? '#0E1320' : '#fff' },
       success: { main: '#22A06B' },
       warning: { main: '#F5A623' },
       error: { main: '#E5484D' },
-      background: { default: '#F5F6F8', paper: '#fff' },
-      text: { primary: '#1F2A3C', secondary: '#6B7280' },
-      divider: '#E5E7EB',
+      background: { default: page, paper },
+      text: { primary: ink, secondary: dark ? '#9AA4B8' : '#667085' },
+      divider: line,
     },
-    shape: { borderRadius: 10 },
+    shape: { borderRadius: 12 },
     typography: {
-      fontFamily: '"Inter", "Roboto", "Helvetica", "Arial", sans-serif',
-      h4: { fontWeight: 700 }, h5: { fontWeight: 700 }, h6: { fontWeight: 700 },
-      button: { textTransform: 'none', fontWeight: 600 },
+      fontFamily: FONTS,
+      h4: { fontWeight: 800, letterSpacing: '-0.02em' },
+      h5: { fontWeight: 800, letterSpacing: '-0.02em' },
+      h6: { fontWeight: 700, letterSpacing: '-0.01em' },
+      subtitle1: { fontWeight: 600 },
+      body2: { lineHeight: 1.5 },
+      button: { textTransform: 'none', fontWeight: 600, letterSpacing: 0 },
     },
     components: {
-      MuiButton: { styleOverrides: { root: { borderRadius: 8 } } },
-      MuiOutlinedInput: { styleOverrides: { root: { borderRadius: 8 } } },
-      MuiPaper: { styleOverrides: { root: { backgroundImage: 'none' } } },
+      MuiButton: {
+        defaultProps: { disableElevation: true },
+        styleOverrides: {
+          root: { borderRadius: 10, transition: 'transform .15s ease, box-shadow .2s ease, background-color .2s ease', '&:active': { transform: 'scale(.98)' } },
+          containedPrimary: {
+            backgroundImage: `linear-gradient(135deg, ${lighten(main, 0.08)} 0%, ${main} 55%, ${darken(main, 0.12)} 100%)`,
+            boxShadow: `0 6px 14px -4px ${alpha(main, 0.55)}`,
+            '&:hover': { boxShadow: `0 10px 20px -6px ${alpha(main, 0.65)}`, transform: 'translateY(-1px)' },
+            '&.Mui-disabled': { backgroundImage: 'none' },
+          },
+          outlined: { borderColor: dark ? '#3A4358' : '#D5DAE3', color: ink, '&:hover': { borderColor: main, backgroundColor: soft(main, 0.06) } },
+          text: { '&:hover': { backgroundColor: soft(main, 0.08) } },
+        },
+      },
+      MuiIconButton: { styleOverrides: { root: { transition: 'background-color .15s, color .15s', '&:hover': { backgroundColor: soft(main, 0.1), color: dark ? lighten(main, 0.3) : main } } } },
+      MuiOutlinedInput: {
+        styleOverrides: {
+          root: {
+            borderRadius: 10, backgroundColor: field, transition: 'box-shadow .2s ease',
+            '& .MuiOutlinedInput-notchedOutline': { borderColor: fieldLine },
+            '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: dark ? '#56627C' : '#B5BCCB' },
+            '&.Mui-focused': { boxShadow: `0 0 0 4px ${alpha(main, 0.14)}` },
+            '&.Mui-focused .MuiOutlinedInput-notchedOutline': { borderColor: main, borderWidth: 1.5 },
+          },
+        },
+      },
+      MuiPaper: {
+        styleOverrides: {
+          root: { backgroundImage: 'none' },
+          rounded: { borderRadius: 16 },
+          elevation1: { boxShadow: shadowSm, border: `1px solid ${line}` },
+          elevation8: { boxShadow: shadowMd },
+          elevation16: { boxShadow: shadowLg },
+        },
+      },
+      MuiTableContainer: { styleOverrides: { root: { borderRadius: 16, boxShadow: shadowSm, border: `1px solid ${line}` } } },
       MuiTableHead: {
         styleOverrides: {
           root: {
             '& .MuiTableCell-head': {
-              backgroundColor: lighten(main, 0.88), color: darken(main, 0.45), fontWeight: 700, borderBottom: `2px solid ${main}`,
+              backgroundColor: dark ? alpha(main, 0.16) : lighten(main, 0.93), color: dark ? lighten(main, 0.55) : darken(main, 0.35), fontWeight: 700, fontSize: 12, textTransform: 'uppercase', letterSpacing: '.06em',
+              borderBottom: `1px solid ${alpha(main, 0.25)}`, whiteSpace: 'nowrap',
             },
           },
         },
       },
+      MuiTableRow: {
+        styleOverrides: {
+          root: {
+            transition: 'background-color .15s ease',
+            '&.MuiTableRow-hover:hover': { backgroundColor: alpha(main, dark ? 0.09 : 0.05) },
+            '&:last-child td, &:last-child th': { borderBottom: 0 },
+          },
+        },
+      },
+      MuiTableCell: { styleOverrides: { root: { borderBottom: `1px solid ${dark ? 'rgba(255,255,255,.07)' : alpha('#101828', 0.06)}`, paddingTop: 12, paddingBottom: 12 } } },
+      MuiChip: {
+        styleOverrides: {
+          root: { fontWeight: 600, borderRadius: 8 },
+          filledPrimary: { backgroundColor: soft(main, 0.16), color: dark ? lighten(main, 0.5) : darken(main, 0.3) },
+          filledSuccess: { backgroundColor: soft('#22A06B', 0.16), color: chipText('#14724A', '#6EDBA8') },
+          filledError: { backgroundColor: soft('#E5484D', 0.14), color: chipText('#B42318', '#FF9A9E') },
+          filledWarning: { backgroundColor: soft('#F5A623', 0.2), color: chipText('#9A5B00', '#FFD08A') },
+          filledDefault: { backgroundColor: track, color: dark ? '#C5CCDA' : '#475467' },
+        },
+      },
+      MuiDialog: { styleOverrides: { paper: { borderRadius: 20, boxShadow: shadowLg, border: dark ? `1px solid ${line}` : 'none', backgroundColor: dark ? '#1B2232' : '#fff' } } },
+      MuiDialogTitle: { styleOverrides: { root: { fontWeight: 800, letterSpacing: '-0.01em', paddingTop: 20 } } },
+      MuiDialogActions: { styleOverrides: { root: { padding: '12px 24px 20px', gap: 4 } } },
+      MuiDrawer: { styleOverrides: { paper: { boxShadow: shadowLg } } },
+      MuiTabs: { styleOverrides: { indicator: { height: 3, borderRadius: 3 } } },
+      MuiTab: { styleOverrides: { root: { textTransform: 'none', fontWeight: 600 } } },
+      MuiTooltip: { styleOverrides: { tooltip: { backgroundColor: dark ? '#2A3347' : '#1F2A3C', color: '#fff', borderRadius: 8, fontSize: 12, fontWeight: 500, padding: '6px 10px' } } },
+      MuiAlert: { styleOverrides: { root: { borderRadius: 12 } } },
+      MuiSwitch: { styleOverrides: { track: { borderRadius: 20 } } },
       MuiCssBaseline: {
         styleOverrides: {
-          '*': { scrollbarWidth: 'thin', scrollbarColor: 'rgba(0,0,0,0.22) transparent' },
+          // Colours the screens share through CSS variables, so they follow light / dark without extra code.
+          ':root': { colorScheme: mode, '--line': line, '--track': track, '--topbar': dark ? 'rgba(14,19,32,.82)' : 'rgba(255,255,255,.82)', '--soft-bg': dark ? 'rgba(255,255,255,.05)' : '#F2F4F7' },
+          body: {
+            backgroundColor: page,
+            backgroundImage: `radial-gradient(900px 420px at 100% -80px, ${alpha(main, dark ? 0.14 : 0.09)}, transparent 70%), radial-gradient(700px 360px at 0% 110%, ${alpha(main, dark ? 0.08 : 0.05)}, transparent 70%)`,
+            backgroundAttachment: 'fixed',
+            WebkitFontSmoothing: 'antialiased',
+          },
+          // Arrows and chevrons point the other way when the page reads right to left.
+          ...(direction === 'rtl' ? { '[data-testid="NavigateNextIcon"], [data-testid="ChevronLeftIcon"], [data-testid="ChevronRightIcon"], [data-testid="ArrowForwardIcon"], [data-testid="ArrowBackIcon"]': { transform: 'scaleX(-1)' } } : {}),
+          '@keyframes riseIn': { from: { opacity: 0, transform: 'translateY(10px)' }, to: { opacity: 1, transform: 'none' } },
+          '@media (prefers-reduced-motion: reduce)': { '*': { animation: 'none !important', transition: 'none !important' } },
+          '*': { scrollbarWidth: 'thin', scrollbarColor: `${dark ? 'rgba(255,255,255,0.25)' : 'rgba(0,0,0,0.22)'} transparent` },
           '*::-webkit-scrollbar': { width: 6, height: 6 },
           '*::-webkit-scrollbar-track': { background: 'transparent' },
-          '*::-webkit-scrollbar-thumb': { backgroundColor: 'rgba(0,0,0,0.22)', borderRadius: 4 },
+          '*::-webkit-scrollbar-thumb': { backgroundColor: dark ? 'rgba(255,255,255,0.25)' : 'rgba(0,0,0,0.22)', borderRadius: 4 },
         },
       },
     },

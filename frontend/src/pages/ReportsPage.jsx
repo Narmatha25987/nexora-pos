@@ -4,6 +4,7 @@ import {
 } from '@mui/material';
 import { api } from '../api.js';
 import { money } from '../pricing.js';
+import { t, locale } from '../i18n.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -14,8 +15,8 @@ const PRESETS = {
   week: ['Last 7 days', () => [daysAgo(6), daysAgo(0)]],
   month: ['This month', () => { const d = new Date(); return [iso(new Date(d.getFullYear(), d.getMonth(), 1)), iso(d)]; }],
 };
-const LABEL = { cash: 'Cash', upi: 'UPI', card: 'Card', wallet: 'Wallet', credit: 'Credit (unpaid)', DINE_IN: 'Dine in', TAKEAWAY: 'Takeaway' };
-const prettyDate = (key) => new Date(`${key}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
+const LABEL = { cash: 'Cash', card: 'Card', wallet: 'Wallet', credit: 'Credit (unpaid)', DINE_IN: 'Dine in', TAKEAWAY: 'Takeaway' };
+const prettyDate = (key) => new Date(`${key}T00:00:00`).toLocaleDateString(locale(), { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
 
 function Kpi({ label, value, tone }) {
   return (
@@ -35,7 +36,7 @@ function Block({ title, children }) {
   );
 }
 
-const Empty = ({ cols }) => <TableRow><TableCell colSpan={cols} align="center" sx={{ py: 3, color: 'text.secondary' }}>No sales in this period.</TableCell></TableRow>;
+const Empty = ({ cols }) => <TableRow><TableCell colSpan={cols} align="center" sx={{ py: 3, color: 'text.secondary' }}>{t("No sales in this period.")}</TableCell></TableRow>;
 
 export default function ReportsPage() {
   const [preset, setPreset] = useState('today');
@@ -44,7 +45,7 @@ export default function ReportsPage() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (!from || !to || to < from) { setError('Choose a valid date range.'); return undefined; }
+    if (!from || !to || to < from) { setError(t("Choose a valid date range.")); return undefined; }
     let live = true;
     const start = new Date(`${from}T00:00:00`);
     const end = new Date(`${to}T00:00:00`);
@@ -61,55 +62,55 @@ export default function ReportsPage() {
   const maxProduct = Math.max(1, ...(data?.topProducts.map((p) => p.amount) || [0]));
 
   return (
-    <Box sx={{ height: '100%', overflowY: 'auto', p: 2 }}>
+    <Box sx={{ height: '100%', overflowY: 'auto', p: { xs: 2, md: 3 } }}>
       <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" rowGap={1} sx={{ mb: 1.5 }}>
         <Box flex={1} minWidth={180}>
-          <Typography variant="h5" color="secondary">Sales report</Typography>
-          <Typography variant="body2" color="text.secondary">Billed orders, counted on the day they were paid. Cancelled orders are left out.</Typography>
+          <Typography variant="h5" color="secondary">{t("Sales report")}</Typography>
+          <Typography variant="body2" color="text.secondary">{t("Billed orders, counted on the day they were paid. Cancelled orders are left out.")}</Typography>
         </Box>
         {Object.entries(PRESETS).map(([key, [label]]) => (
-          <Chip key={key} label={label} clickable color={preset === key ? 'primary' : 'default'} onClick={() => pick(key)} sx={{ height: 38, fontWeight: 600, ...(preset !== key ? { bgcolor: '#fff' } : {}) }} />
+          <Chip key={key} label={t(label)} clickable color={preset === key ? 'primary' : 'default'} onClick={() => pick(key)} sx={{ height: 38, fontWeight: 600, ...(preset !== key ? { bgcolor: 'background.paper' } : {}) }} />
         ))}
-        <TextField size="small" type="date" label="From" value={from} sx={{ bgcolor: '#fff' }} slotProps={{ inputLabel: { shrink: true } }} onChange={(e) => { setPreset('custom'); setRange([e.target.value, to]); }} />
-        <TextField size="small" type="date" label="To" value={to} sx={{ bgcolor: '#fff' }} slotProps={{ inputLabel: { shrink: true } }} onChange={(e) => { setPreset('custom'); setRange([from, e.target.value]); }} />
+        <TextField size="small" type="date" label={t("From")} value={from} sx={{ bgcolor: 'background.paper' }} slotProps={{ inputLabel: { shrink: true } }} onChange={(e) => { setPreset('custom'); setRange([e.target.value, to]); }} />
+        <TextField size="small" type="date" label={t("To")} value={to} sx={{ bgcolor: 'background.paper' }} slotProps={{ inputLabel: { shrink: true } }} onChange={(e) => { setPreset('custom'); setRange([from, e.target.value]); }} />
       </Stack>
 
       {error && <Alert severity="error" sx={{ mb: 1.5 }}>{error}</Alert>}
       {data && (
         <Stack spacing={1.5}>
           <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 1.5 }}>
-            <Kpi label="Total sales" value={fmt(data.totals.sales)} />
-            <Kpi label="Bills" value={data.totals.bills} tone="secondary.main" />
-            <Kpi label="Average bill" value={fmt(data.totals.average)} tone="secondary.main" />
-            <Kpi label={`${data.taxName || 'Tax'} included`} value={fmt(data.totals.tax)} tone="success.main" />
-            <Kpi label="Discounts given" value={fmt(data.totals.discount)} tone="warning.main" />
-            <Kpi label="Credit not yet paid" value={fmt(data.totals.creditOutstanding)} tone="error.main" />
+            <Kpi label={t("Total sales")} value={fmt(data.totals.sales)} />
+            <Kpi label={t("Bills")} value={data.totals.bills} tone="secondary.main" />
+            <Kpi label={t("Average bill")} value={fmt(data.totals.average)} tone="secondary.main" />
+            <Kpi label={t("{0} included", [data.taxName || t("Tax")])} value={fmt(data.totals.tax)} tone="success.main" />
+            <Kpi label={t("Discounts given")} value={fmt(data.totals.discount)} tone="warning.main" />
+            <Kpi label={t("Credit not yet paid")} value={fmt(data.totals.creditOutstanding)} tone="error.main" />
           </Box>
 
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr' }, gap: 1.5, alignItems: 'start' }}>
-            <Block title="Payment modes">
+            <Block title={t("Payment modes")}>
               <Table size="small">
-                <TableHead><TableRow><TableCell>Mode</TableCell><TableCell align="right">Bills</TableCell><TableCell align="right">Amount</TableCell></TableRow></TableHead>
+                <TableHead><TableRow><TableCell>{t("Mode")}</TableCell><TableCell align="right">{t("Bills")}</TableCell><TableCell align="right">{t("Amount")}</TableCell></TableRow></TableHead>
                 <TableBody>
-                  {data.byPayment.map((r) => <TableRow key={r.key}><TableCell>{LABEL[r.key] || r.key}</TableCell><TableCell align="right">{r.bills}</TableCell><TableCell align="right">{fmt(r.amount)}</TableCell></TableRow>)}
+                  {data.byPayment.map((r) => <TableRow key={r.key}><TableCell>{t(LABEL[r.key] || r.key)}</TableCell><TableCell align="right">{r.bills}</TableCell><TableCell align="right">{fmt(r.amount)}</TableCell></TableRow>)}
                   {data.byPayment.length === 0 && <Empty cols={3} />}
                 </TableBody>
               </Table>
             </Block>
-            <Block title="Dine in and takeaway">
+            <Block title={t("Dine in and takeaway")}>
               <Table size="small">
-                <TableHead><TableRow><TableCell>Type</TableCell><TableCell align="right">Bills</TableCell><TableCell align="right">Amount</TableCell></TableRow></TableHead>
+                <TableHead><TableRow><TableCell>{t("Type")}</TableCell><TableCell align="right">{t("Bills")}</TableCell><TableCell align="right">{t("Amount")}</TableCell></TableRow></TableHead>
                 <TableBody>
-                  {data.byType.map((r) => <TableRow key={r.key}><TableCell>{LABEL[r.key] || r.key}</TableCell><TableCell align="right">{r.bills}</TableCell><TableCell align="right">{fmt(r.amount)}</TableCell></TableRow>)}
+                  {data.byType.map((r) => <TableRow key={r.key}><TableCell>{t(LABEL[r.key] || r.key)}</TableCell><TableCell align="right">{r.bills}</TableCell><TableCell align="right">{fmt(r.amount)}</TableCell></TableRow>)}
                   {data.byType.length === 0 && <Empty cols={3} />}
                 </TableBody>
               </Table>
             </Block>
           </Box>
 
-          <Block title="Top products">
+          <Block title={t("Top products")}>
             <Table size="small">
-              <TableHead><TableRow><TableCell>Product</TableCell><TableCell align="right">Qty sold</TableCell><TableCell align="right">Amount</TableCell><TableCell sx={{ width: '28%' }} /></TableRow></TableHead>
+              <TableHead><TableRow><TableCell>{t("Product")}</TableCell><TableCell align="right">{t("Qty sold")}</TableCell><TableCell align="right">{t("Amount")}</TableCell><TableCell sx={{ width: '28%' }} /></TableRow></TableHead>
               <TableBody>
                 {data.topProducts.map((p) => (
                   <TableRow key={p.name}>
@@ -122,9 +123,9 @@ export default function ReportsPage() {
             </Table>
           </Block>
 
-          <Block title="Day by day">
+          <Block title={t("Day by day")}>
             <Table size="small">
-              <TableHead><TableRow><TableCell>Date</TableCell><TableCell align="right">Bills</TableCell><TableCell align="right">Amount</TableCell><TableCell sx={{ width: '28%' }} /></TableRow></TableHead>
+              <TableHead><TableRow><TableCell>{t("Date")}</TableCell><TableCell align="right">{t("Bills")}</TableCell><TableCell align="right">{t("Amount")}</TableCell><TableCell sx={{ width: '28%' }} /></TableRow></TableHead>
               <TableBody>
                 {data.daily.map((d) => (
                   <TableRow key={d.date}>
