@@ -17,7 +17,7 @@ test('every menu group has an icon', () => {
 
 test('Shell opens every ready page', () => {
   const shell = readFileSync(new URL('../src/Shell.jsx', import.meta.url), 'utf8');
-  const posViews = ['home', 'orders', 'tables'];
+  const posViews = ['home', 'pos', 'orders', 'tables'];
   for (const item of NAV_ITEMS.filter((i) => i.status === 'ready' && !posViews.includes(i.key))) {
     assert.ok(shell.includes(`allowedPage('${item.key}')`), `${item.key} is marked ready but Shell.jsx does not open it`);
   }

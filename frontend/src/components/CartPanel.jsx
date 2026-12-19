@@ -12,7 +12,7 @@ import { t, payLabel } from '../i18n.js';
 
 function Row({ label, value, strong }) {
   return (
-    <Stack direction="row" justifyContent="space-between">
+    <Stack direction="row" justifyContent="space-between" sx={strong ? { mt: 0.5, px: 1.25, py: 0.5, borderRadius: 2.5, bgcolor: tint, border: '1px solid', borderColor: 'divider' } : undefined}>
       <Typography variant={strong ? 'h6' : 'body2'} fontWeight={strong ? 700 : 400}>{label}</Typography>
       <Typography variant={strong ? 'h6' : 'body2'} fontWeight={strong ? 700 : 500}>{value}</Typography>
     </Stack>
@@ -20,12 +20,12 @@ function Row({ label, value, strong }) {
 }
 
 export default function CartPanel({
-  lines, totals, settings, discountPercent, note, sent, orderType, tableNo, customer, heldCount, busy,
+  lines, totals, settings, discountPercent, discountAmount, discountReason, note, sent, orderType, tableNo, customer, heldCount, busy,
   offers, couponCode, onCoupon, onType, onTable, onCustomer, onQty, onEdit, onRemove, onHold, onHeld, onPay, canPay = true, onBill, amending, onChangeOrder, onDiscardChanges,
 }) {
   const locked = Boolean(sent);
   return (
-    <Paper sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, p: 1.5 }}>
+    <Paper sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, p: 1.5, pt: 2, position: 'relative', overflow: 'hidden', borderRadius: 4, border: '1px solid', borderColor: 'divider', boxShadow: '0 1px 2px rgba(16,24,40,.05), 0 12px 28px -14px rgba(16,24,40,.28)', '&::before': { content: '""', position: 'absolute', left: 0, right: 0, top: 0, height: 5, backgroundImage: (theme) => `linear-gradient(90deg, ${theme.palette.primary.dark}, ${theme.palette.primary.main}, ${theme.palette.primary.light})` } }}>
       <Stack direction="row" alignItems="center" justifyContent="space-between">
         <Typography variant="h6" fontWeight={700} color="secondary">{sent ? t("Order #{0}", [sent.number]) : amending ? t("Changing #{0}", [amending.number]) : t("Current Order")}</Typography>
         {sent && <Chip color={sent.status === 'CANCELLED' ? 'error' : 'primary'} label={t("KOT: {0}", [t(STATUS_LABEL[sent.status])])} />}
@@ -93,7 +93,7 @@ export default function CartPanel({
       <Divider sx={{ mb: 1 }} />
       <Row label={t("Subtotal")} value={money(totals.subtotal, settings)} />
       {totals.promoDiscount > 0 && <Row label={t("Offers{0}", [offers?.applied?.length ? ` (${offers.applied.filter((a) => a.amount > 0).map((a) => a.title).join(', ')})` : ''])} value={`- ${money(totals.promoDiscount, settings)}`} />}
-      <Row label={t("Discount{0}", [discountPercent ? ` (${discountPercent}%)` : ''])} value={money(totals.discount, settings)} />
+      <Row label={t("Discount{0}", [discountPercent ? ` (${discountReason || `${discountPercent}%`})` : ''])} value={money(totals.discount, settings)} />
       {totals.pointsDiscount > 0 && <Row label={t("Loyalty points ({0} pts)", [sent?.pointsRedeemed])} value={`- ${money(totals.pointsDiscount, settings)}`} />}
       <Row label={`${settings.taxName} (${settings.taxPercent}%)`} value={money(totals.tax, settings)} />
       <Row label={t("Total")} value={money(totals.total, settings)} strong />
@@ -112,10 +112,10 @@ export default function CartPanel({
         </Typography>
       )}
       {sent?.payment && sent.payment.method !== 'credit' ? (
-        <Button variant="contained" size="large" sx={{ mt: 1, py: 1.5 }} onClick={onBill}>{t("Print bill")}</Button>
+        <Button variant="contained" size="large" sx={{ mt: 1, py: 1.5, borderRadius: 3.5, fontWeight: 800, boxShadow: '0 12px 20px -10px rgba(249,115,22,.7)' }} onClick={onBill}>{t("Print bill")}</Button>
       ) : (
         <Button
-          variant="contained" size="large" sx={{ mt: 1, py: 1.5 }} onClick={onPay}
+          variant="contained" size="large" sx={{ mt: 1, py: 1.5, borderRadius: 3.5, fontWeight: 800, boxShadow: '0 12px 20px -10px rgba(249,115,22,.7)' }} onClick={onPay}
           disabled={!canPay || busy || lines.length === 0 || sent?.status === 'CANCELLED'}
         >
           {sent?.payment ? t("Settle credit") : t("Collect Payment")}

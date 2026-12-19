@@ -11,4 +11,4 @@ if (!jwtSecret || jwtSecret.length < 16) {
 }
 
 const port = Number(process.env.PORT) || 4100;
-createApp(new PrismaClient(), { express, cors, jwtSecret }).listen(port, () => console.log(`Touch POS API on http://localhost:${port}`));
+createApp(new PrismaClient(), { express, cors, jwtSecret }).listen(port, () => console.log(`Nexora Point of Sale API on http://localhost:${port}`));

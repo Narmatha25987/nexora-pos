@@ -16,9 +16,12 @@ export default function TableGrid({ count, orders, selected, onPick }) {
           <ButtonBase
             key={number} onClick={() => onPick(number, open)}
             sx={{
-              height: 90, flexDirection: 'column', borderRadius: 2, border: '2px solid',
-              borderColor: chosen || open.length ? 'primary.main' : 'var(--line)', bgcolor: chosen ? 'primary.main' : open.length ? tint : 'background.paper',
-              color: chosen ? '#fff' : 'text.primary',
+              height: 92, flexDirection: 'column', borderRadius: 3.5, border: '1px solid', position: 'relative', overflow: 'hidden',
+              borderColor: chosen || open.length ? 'primary.main' : 'divider', bgcolor: chosen ? 'primary.main' : open.length ? tint : 'background.paper',
+              color: chosen ? '#fff' : 'text.primary', boxShadow: '0 1px 2px rgba(16,24,40,.05), 0 4px 10px -4px rgba(16,24,40,.12)',
+              transition: 'transform .18s ease, box-shadow .22s ease',
+              '&:hover': { transform: 'translateY(-3px)', boxShadow: '0 14px 24px -12px rgba(16,24,40,.35)' },
+              '&::after': { content: '""', position: 'absolute', left: 0, right: 0, top: 0, height: 4, bgcolor: chosen ? 'rgba(255,255,255,.6)' : open.length ? 'primary.main' : 'success.main' },
             }}
           >
             <Typography variant="h6" fontWeight={700}>{t("Table")} {number}</Typography>

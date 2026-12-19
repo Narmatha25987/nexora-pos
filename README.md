@@ -1,4 +1,4 @@
-# Nexora Touch POS (separate app, local database)
+# Nexora Point of Sale (separate app, local database)
 
 Menu, ingredient customization, kitchen orders (KOT) and order status. Payment is not built yet.
 

@@ -9,7 +9,7 @@ const has = (role, saved) => { const set = new Set(effectivePermissions(role, sa
 
 test('the menu follows the architecture document: Home plus ten groups', () => {
   assert.deepEqual(NAV_GROUPS.map((g) => g.label), ['Home', 'Sales', 'Masters', 'Marketing', 'Purchase', 'Inventory', 'Central Kitchen', 'Finance & Accounts', 'Payroll', 'Reports & Analytics', 'Administration']);
-  assert.deepEqual(NAV_GROUPS.map((g) => g.items.length), [1, 8, 8, 5, 5, 7, 7, 11, 5, 11, 7]);
+  assert.deepEqual(NAV_GROUPS.map((g) => g.items.length), [1, 8, 8, 6, 5, 7, 7, 11, 5, 11, 7]);
 });
 
 test('menu keys are unique and each page has a valid status', () => {

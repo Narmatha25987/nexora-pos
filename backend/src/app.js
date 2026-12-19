@@ -9,6 +9,9 @@ import { phase2Routes } from './phase2.js';
 import { inventoryRoutes } from './inventory.js';
 import { purchaseRoutes } from './purchase.js';
 import { kitchenRoutes } from './kitchen.js';
+import { payrollRoutes } from './payroll.js';
+import { discountRoutes } from './discounts.js';
+import { shiftForPayment, shiftRoutes } from './shifts.js';
 import { offerRoutes, postLoyalty, programJson, quoteOffers, redemptionPreview } from './offers.js';
 
 
@@ -22,7 +25,7 @@ const withRecipe = { recipe: { orderBy: { sortOrder: 'asc' }, include: { ingredi
 const orderJson = (o) => ({
   id: o.id, number: 1000 + o.id, type: o.type, tableNo: o.tableNo, status: o.status, note: o.note,
   customerId: o.customerId ?? null, customerName: o.customerName || '',
-  createdAt: o.createdAt, discountPercent: Number(o.discountPercent),
+  createdAt: o.createdAt, discountPercent: Number(o.discountPercent), discountPresetId: o.discountPresetId ?? null, discountAmount: Number(o.discountAmount || 0), discountReason: o.discountReason || '',
   payment: o.paymentMethod ? {
     method: o.paymentMethod, received: Number(o.receivedAmount), change: Number(o.changeAmount),
     reference: o.paymentReference || '', paidAt: o.paidAt,
@@ -94,7 +97,7 @@ export function createApp(prisma, { express, cors, jwtSecret }) {
 
   // Prices are always recalculated here: the screen's amounts are never trusted.
   app.post('/api/orders', needs('orders.create'), route(async (req, res) => {
-    const { lines, type, tableNo, note, discountPercent = 0, customerId, hold, heldId, amendId, couponCode } = req.body || {};
+    const { lines, type, tableNo, note, discountPercent = 0, discountPresetId, discountAmount = 0, customerId, hold, heldId, amendId, couponCode } = req.body || {};
     if (amendId && (hold || heldId)) throw new BadRequest('A sent order cannot be put on hold.');
     const orderType = type === 'TAKEAWAY' ? 'TAKEAWAY' : 'DINE_IN';
     const table = orderType === 'DINE_IN' ? String(tableNo || '').slice(0, 20) : '';
@@ -129,14 +132,23 @@ export function createApp(prisma, { express, cors, jwtSecret }) {
     for (const f of offers.freeItems) {
       rows.push({ productId: f.productId, name: f.product.name, qty: f.qty, basePrice: f.product.price, unitPrice: 0, customization: [], instructions: null, isFree: true });
     }
-    const pct = Math.min(100, Math.max(0, Number(discountPercent) || 0));
-    if (pct > 0 && !req.permissions.has('orders.discount')) throw new Forbidden('You do not have permission to give a discount.');
-    const { subtotal, discount, tax, total } = cartTotals(rows, pct, taxPercent, decimals, { promo: offers.promoDiscount });
+    // A preset sets the percentage on the server, so the screen cannot ask for a different one under a preset's name.
+    let pct = Math.min(100, Math.max(0, Number(discountPercent) || 0));
+    let preset = null;
+    if (discountPresetId) {
+      preset = await prisma.discountPreset.findUnique({ where: { id: Number(discountPresetId) || 0 } });
+      if (!preset || !preset.isActive) throw new BadRequest('That discount is no longer available. Choose another one.');
+      pct = Number(preset.percent);
+    }
+    // A fixed amount is used only when no percentage or preset is chosen.
+    const amountOff = pct > 0 ? 0 : Math.round(Math.min(1_000_000, Math.max(0, Number(discountAmount) || 0)) * 1000) / 1000;
+    if ((pct > 0 || amountOff > 0) && !req.permissions.has('orders.discount')) throw new Forbidden('You do not have permission to give a discount.');
+    const { subtotal, discount, tax, total } = cartTotals(rows, pct, taxPercent, decimals, { promo: offers.promoDiscount, amount: amountOff });
     const customer = customerId ? await prisma.customer.findUnique({ where: { id: Number(customerId) || 0 } }) : null;
     if (customerId && !customer) throw new BadRequest('That customer no longer exists.');
     const data = {
       type: orderType, tableNo: table || null, status: hold ? 'HELD' : 'NEW',
-      note: String(note || '').slice(0, 300) || null, discountPercent: pct, subtotal, discount, tax, total,
+      note: String(note || '').slice(0, 300) || null, discountPercent: pct, discountPresetId: preset && pct > 0 ? preset.id : null, discountReason: preset && pct > 0 ? preset.name : null, discountAmount: amountOff, subtotal, discount, tax, total,
       promoDiscount: offers.promoDiscount, promoDetails: offers.applied, couponCode: String(couponCode || '').trim().toUpperCase().slice(0, 30) || null,
       customerId: customer?.id ?? null, customerName: customer?.name ?? null,
     };
@@ -201,6 +213,7 @@ export function createApp(prisma, { express, cors, jwtSecret }) {
   app.post('/api/orders/:id/payment', needs('orders.pay'), route(async (req, res) => {
     const id = Number(req.params.id) || 0;
     const { method, received, reference, customerId, redeemPoints } = req.body || {};
+    const shift = await shiftForPayment(prisma, req);
     const order = await prisma.order.findUnique({ where: { id } });
     if (!order || ['HELD', 'CANCELLED'].includes(order.status)) throw new BadRequest('This order cannot be billed.');
     if (order.paymentMethod && (order.paymentMethod !== 'credit' || method === 'credit')) throw new BadRequest('This order is already billed.');
@@ -220,7 +233,7 @@ export function createApp(prisma, { express, cors, jwtSecret }) {
       const before = Math.round((Number(order.subtotal) - Number(order.promoDiscount) - Number(order.discount)) * 1000) / 1000;
       try {
         const preview = redemptionPreview(programs[0] ? programJson(programs[0]) : null, customer.loyaltyPoints, wanted, before, decimals);
-        const after = cartTotals([{ unitPrice: Number(order.subtotal), qty: 1 }], Number(order.discountPercent), taxPercent, decimals, { promo: Number(order.promoDiscount), points: preview.amount });
+        const after = cartTotals([{ unitPrice: Number(order.subtotal), qty: 1 }], Number(order.discountPercent), taxPercent, decimals, { promo: Number(order.promoDiscount), points: preview.amount, amount: Number(order.discountAmount || 0) });
         Object.assign(spend, { points: preview.points, amount: preview.amount, tax: after.tax });
         total = after.total;
       } catch (error) {
@@ -236,7 +249,7 @@ export function createApp(prisma, { express, cors, jwtSecret }) {
     }
     const data = {
       paymentMethod: method, receivedAmount: amounts.received, changeAmount: amounts.change,
-      paymentReference: String(reference || '').trim().slice(0, 120) || null, paidAt: new Date(),
+      paymentReference: String(reference || '').trim().slice(0, 120) || null, paidAt: new Date(), shiftId: shift?.id ?? null,
     };
     if (spend.points > 0) Object.assign(data, { total, tax: spend.tax, pointsRedeemed: spend.points, pointsDiscount: spend.amount });
     if (method === 'credit' && !order.customerId) {
@@ -268,6 +281,9 @@ export function createApp(prisma, { express, cors, jwtSecret }) {
   inventoryRoutes(app, prisma, route);
   purchaseRoutes(app, prisma, route);
   kitchenRoutes(app, prisma, route);
+  payrollRoutes(app, prisma, route);
+  discountRoutes(app, prisma, route);
+  shiftRoutes(app, prisma, route);
   adminRoutes(app, prisma, route);
   peopleRoutes(app, prisma, route);
   offerRoutes(app, prisma, route);

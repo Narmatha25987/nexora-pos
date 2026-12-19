@@ -38,6 +38,7 @@ const prisma = {
   auditLog: { create: async ({ data }) => { db.audit.push(data); return data; } },
   setting: { findUnique: async () => db.setting },
   outlet: { findFirst: async () => ({ id: 1 }) },
+  shift: { findFirst: async () => ({ id: 1 }) },
   product: { findMany: async () => db.products },
   customer: { findUnique: async () => null },
   promotion: { findMany: async () => [] },

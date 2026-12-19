@@ -5,7 +5,7 @@ import { cartTotals, money, PAYMENT_METHODS, redemptionPreview } from '../pricin
 import { tint } from '../theme.js';
 import { t } from '../i18n.js';
 
-export default function PaymentDialog({ total: billTotal, totals, discountPercent, customerId, settings, busy, owing, hasCustomer, onCustomer, onClose, onPay }) {
+export default function PaymentDialog({ total: billTotal, totals, discountPercent, discountAmount, customerId, settings, busy, owing, hasCustomer, onCustomer, onClose, onPay }) {
   const [method, setMethod] = useState('cash');
   const [received, setReceived] = useState('');
   const [reference, setReference] = useState('');
@@ -33,7 +33,7 @@ export default function PaymentDialog({ total: billTotal, totals, discountPercen
     }
   }
   const total = applied
-    ? cartTotals([{ unitPrice: totals.subtotal, qty: 1 }], discountPercent, settings.taxPercent, settings.decimals, { promo: totals.promoDiscount || 0, points: applied.amount }).total
+    ? cartTotals([{ unitPrice: totals.subtotal, qty: 1 }], discountPercent, settings.taxPercent, settings.decimals, { promo: totals.promoDiscount || 0, points: applied.amount, amount: discountAmount || 0 }).total
     : billTotal;
   const change = +((Number(received) || 0) - total).toFixed(settings.decimals);
   const quick = [1, 5, 10, 20];

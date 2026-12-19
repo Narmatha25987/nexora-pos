@@ -1,3 +1,4 @@
+import PercentIcon from '@mui/icons-material/Percent';
 import AccountBalanceOutlinedIcon from '@mui/icons-material/AccountBalanceOutlined';
 import AccountBalanceWalletOutlinedIcon from '@mui/icons-material/AccountBalanceWalletOutlined';
 import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettingsOutlined';
@@ -32,7 +33,6 @@ import ManageSearchIcon from '@mui/icons-material/ManageSearch';
 import MenuBookIcon from '@mui/icons-material/MenuBook';
 import PaymentsOutlinedIcon from '@mui/icons-material/PaymentsOutlined';
 import PeopleIcon from '@mui/icons-material/People';
-import PercentIcon from '@mui/icons-material/Percent';
 import PointOfSaleIcon from '@mui/icons-material/PointOfSale';
 import PrintOutlinedIcon from '@mui/icons-material/PrintOutlined';
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
@@ -79,7 +79,7 @@ export const NAV_ICONS = {
   reservations: EventSeatIcon, delivery: DeliveryDiningIcon,
   customers: PeopleIcon, products: BakeryDiningIcon, categories: CategoryIcon, uom: StraightenIcon, ingredients: EggIcon,
   recipes: MenuBookIcon, modifiers: TuneIcon, suppliers: LocalShippingIcon, employees: BadgeIcon,
-  promotions: LocalOfferOutlinedIcon, loyalty: LoyaltyOutlinedIcon, comboOffers: RedeemIcon, coupons: ConfirmationNumberOutlinedIcon, campaigns: CampaignIcon,
+  discounts: PercentIcon, promotions: LocalOfferOutlinedIcon, loyalty: LoyaltyOutlinedIcon, comboOffers: RedeemIcon, coupons: ConfirmationNumberOutlinedIcon, campaigns: CampaignIcon,
   stock: Inventory2OutlinedIcon, purchase: ShoppingCartOutlinedIcon, grn: InventoryIcon, transfer: SwapHorizIcon, adjust: FactCheckOutlinedIcon,
   wastage: DeleteSweepOutlinedIcon, count: ChecklistIcon, production: SoupKitchenIcon,
   expenses: ReceiptOutlinedIcon, payments: PaymentsOutlinedIcon, costing: CalculateOutlinedIcon, tax: AccountBalanceOutlinedIcon,

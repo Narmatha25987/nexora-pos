@@ -41,13 +41,15 @@ export function describeChange(c) {
 /**
  * promo / points (optional, in money) are offer and loyalty-points discounts taken off first; the manual discount %
  * then applies to what is left and tax is charged on the final amount. Without them this is the plain total.
+ * extra.amount is a fixed money discount used instead of the %; it never goes below zero for the bill.
  */
 export function cartTotals(lines, discountPercent, taxPercent, decimals, extra) {
   const subtotal = lines.reduce((sum, l) => sum + toMinor(l.unitPrice, decimals) * l.qty, 0);
   const promo = Math.min(subtotal, Math.max(0, toMinor(extra?.promo || 0, decimals)));
   const points = Math.min(subtotal - promo, Math.max(0, toMinor(extra?.points || 0, decimals)));
   const pct = Math.min(100, Math.max(0, Number(discountPercent) || 0));
-  const discount = Math.round(((subtotal - promo) * pct) / 100);
+  const amountOff = Math.max(0, toMinor(extra?.amount || 0, decimals));
+  const discount = pct > 0 ? Math.round(((subtotal - promo) * pct) / 100) : Math.min(subtotal - promo, amountOff);
   const taxable = subtotal - promo - discount - points;
   const tax = Math.round((taxable * taxPercent) / 100);
   const back = (v) => fromMinor(v, decimals);

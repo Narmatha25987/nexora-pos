@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle,
-  InputAdornment, Paper, Snackbar, Stack, TextField, Typography,
+  InputAdornment, Paper, Snackbar, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography, useMediaQuery,
 } from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
 import PrintIcon from '@mui/icons-material/Print';
@@ -10,9 +10,10 @@ import BlockIcon from '@mui/icons-material/Block';
 import PercentIcon from '@mui/icons-material/Percent';
 import NoteAltIcon from '@mui/icons-material/NoteAlt';
 import SellIcon from '@mui/icons-material/Sell';
-import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
+import HomeIcon from '@mui/icons-material/Home';
 import { api } from './api.js';
 import CartPanel from './components/CartPanel.jsx';
+import CashDesk, { OpenShiftDialog } from './components/CashDesk.jsx';
 import CustomerDialog from './components/CustomerDialog.jsx';
 import PaymentDialog from './components/PaymentDialog.jsx';
 import Receipt from './components/Receipt.jsx';
@@ -27,15 +28,21 @@ import { t } from './i18n.js';
 // Stays mounted while the master screens are open, so the current order is not lost.
 // The sidebar chooses the view ('POS', 'Orders' or 'Tables'); this screen asks for another one through onView.
 // can('orders.pay') etc. says what the logged-in person may do (the server checks again).
-export default function App({ active, view, onView, can = () => true }) {
+export default function App({ active, view, onView, onLogout, can = () => true }) {
   const setView = onView;
   const [menu, setMenu] = useState(null);
+  // On a phone or small tablet the menu and the order cannot sit side by side, so one is shown at a time.
+  const narrow = useMediaQuery('(max-width:899px)');
+  const [pane, setPane] = useState('menu');
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [categoryId, setCategoryId] = useState(null);
   const [search, setSearch] = useState('');
   const [lines, setLines] = useState([]);
   const [discountPercent, setDiscountPercent] = useState(0);
+  const [discountAmount, setDiscountAmount] = useState(0); // fixed money discount (used when no percentage)
+  const [discountPreset, setDiscountPreset] = useState(null); // { id, name } when a ready-made discount was picked
+  const [presets, setPresets] = useState([]);
   const [note, setNote] = useState('');
   const [orderType, setOrderType] = useState('DINE_IN');
   const [tableNo, setTableNo] = useState('');
@@ -52,6 +59,8 @@ export default function App({ active, view, onView, can = () => true }) {
   const [amending, setAmending] = useState(null); // the sent order being changed
   const [bill, setBill] = useState(null);
   const [orderFilter, setOrderFilter] = useState('Kitchen');
+  const [shiftInfo, setShiftInfo] = useState(null); // { shift, hasPin } once loaded; shift is null until it is opened
+  const [homeOpen, setHomeOpen] = useState(false);
   const [couponCode, setCouponCode] = useState('');
   const [offers, setOffers] = useState({ promoDiscount: 0, applied: [], freeItems: [] }); // preview of the offers on the unsent cart
   const nextKey = useRef(1);
@@ -62,6 +71,9 @@ export default function App({ active, view, onView, can = () => true }) {
   };
   // Reload on return so recipe changes show at once.
   useEffect(() => { if (active) load(); }, [active]);
+  const needsShift = can('shift.operate');
+  const loadShift = useCallback(() => (needsShift ? api('/api/shifts/current').then(setShiftInfo).catch(() => {}) : Promise.resolve()), [needsShift]);
+  useEffect(() => { if (active) loadShift(); }, [active, loadShift]);
 
   const loadOrders = useCallback(() => {
     api('/api/orders').then((list) => {
@@ -155,7 +167,7 @@ export default function App({ active, view, onView, can = () => true }) {
 
   const { settings } = menu;
   const totals = sent ? sent.totals : (() => {
-    const t = cartTotals(lines, discountPercent, settings.taxPercent, settings.decimals, { promo: offers.promoDiscount });
+    const t = cartTotals(lines, discountPercent, settings.taxPercent, settings.decimals, { promo: offers.promoDiscount, amount: discountAmount });
     return { ...t, promoDiscount: t.promo, pointsDiscount: 0 };
   })();
   const term = search.trim().toLowerCase();
@@ -164,12 +176,12 @@ export default function App({ active, view, onView, can = () => true }) {
     : menu.categories.find((c) => c.id === categoryId)?.products || allProducts;
 
   const newOrder = () => {
-    setLines([]); setDiscountPercent(0); setNote(''); setTableNo(''); setOrderType('DINE_IN'); setSent(null); setView('POS');
+    setLines([]); setDiscountPercent(0); setDiscountAmount(0); setDiscountPreset(null); setNote(''); setTableNo(''); setOrderType('DINE_IN'); setSent(null); setView('POS');
     setCustomer(null); setHeldId(null); setAmending(null); setCouponCode('');
   };
 
   const orderBody = (extra) => JSON.stringify({
-    type: orderType, tableNo: orderType === 'DINE_IN' ? tableNo : '', note, discountPercent, lines,
+    type: orderType, tableNo: orderType === 'DINE_IN' ? tableNo : '', note, discountPercent, discountAmount, discountPresetId: discountPreset?.id, lines,
     customerId: customer?.id, heldId, amendId: amending?.id, couponCode, ...extra,
   });
 
@@ -229,7 +241,7 @@ export default function App({ active, view, onView, can = () => true }) {
       });
     }
     setSent(null); setLines(restored); setOrderType(order.type); setTableNo(order.tableNo || '');
-    setNote(order.note || ''); setDiscountPercent(order.discountPercent); setCouponCode(order.couponCode || '');
+    setNote(order.note || ''); setDiscountPercent(order.discountPercent); setDiscountAmount(order.discountAmount || 0); setDiscountPreset(order.discountPresetId ? { id: order.discountPresetId, name: order.discountReason } : null); setCouponCode(order.couponCode || '');
     setCustomer(order.customerId ? { id: order.customerId, name: order.customerName } : null);
     setView('POS');
     if (changed) setMessage(t("Some items or ingredients are no longer as ordered. Please check the order."));
@@ -301,7 +313,11 @@ export default function App({ active, view, onView, can = () => true }) {
   };
 
   const confirm = () => {
-    if (dialog.type === 'discount') setDiscountPercent(Math.min(100, Math.max(0, Number(dialog.value) || 0)));
+    if (dialog.type === 'discount') {
+      const n = Math.max(0, Number(dialog.value) || 0);
+      if (dialog.mode === 'amount') { setDiscountAmount(n); setDiscountPercent(0); } else { setDiscountPercent(Math.min(100, n)); setDiscountAmount(0); }
+      setDiscountPreset(null);
+    }
     if (dialog.type === 'note') setNote(dialog.value.trim());
     if (dialog.type === 'coupon') setCouponCode(dialog.value.trim().toUpperCase());
     if (dialog.type === 'void') {
@@ -318,20 +334,26 @@ export default function App({ active, view, onView, can = () => true }) {
     [t("Print"), <PrintIcon />, Boolean(sent), () => printKot(sent), t("Send to kitchen first")],
     [t("Kitchen"), <SoupKitchenIcon />, open && !sending && can('orders.create'), sendToKitchen, can('orders.create') ? (sent ? t("Already sent") : t("Add an item first")) : t("You do not have permission")],
     [t("Void"), <BlockIcon />, cancellable && can('orders.void'), () => setDialog({ type: 'void' }), can('orders.void') ? t("Nothing to void") : t("You do not have permission")],
-    [t("Discount"), <PercentIcon />, open && can('orders.discount'), () => setDialog({ type: 'discount', value: String(discountPercent || '') }), can('orders.discount') ? t("Needs an unsent order") : t("You do not have permission")],
+    [t("Discount"), <PercentIcon />, open && can('orders.discount'), () => { api('/api/discount-presets').then(setPresets).catch(() => setPresets([])); setDialog({ type: 'discount', mode: discountAmount > 0 ? 'amount' : 'percent', value: discountPreset ? '' : String(discountAmount || discountPercent || '') }); }, can('orders.discount') ? t("Needs an unsent order") : t("You do not have permission")],
     [t("Notes"), <NoteAltIcon />, !sent, () => setDialog({ type: 'note', value: note }), t("Order already sent")],
     [t("Tags"), <SellIcon />, false, null, t("Coming later")],
-    [t("More"), <MoreHorizIcon />, false, null, t("Coming later")],
+    [t("Home"), <HomeIcon />, needsShift, () => { loadShift(); setHomeOpen(true); }, t("You do not have permission")],
   ];
 
   return (
-    <Box sx={{ height: '100%', display: 'grid', gridTemplateColumns: 'clamp(290px, 30%, 440px) 1fr', gridTemplateRows: 'minmax(0, 1fr)', gap: 1.5, p: 1.5 }}>
-      <Box sx={{ order: 1, display: 'flex', flexDirection: 'column', gap: 1, minHeight: 0, minWidth: 0 }}>
-        <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 1 }}>
+    <Box sx={{ height: '100%', display: 'grid', gridTemplateColumns: narrow ? 'minmax(0, 1fr)' : 'clamp(290px, 30%, 440px) 1fr', gridTemplateRows: narrow ? 'minmax(0, 1fr) auto' : 'minmax(0, 1fr)', gap: 1.5, p: 1.5 }}>
+      <Box sx={{ order: 1, display: narrow && pane === 'order' ? 'none' : 'flex', flexDirection: 'column', gap: 1, minHeight: 0, minWidth: 0 }}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: narrow ? 'repeat(7, 66px)' : 'repeat(7, 1fr)', gap: 1, overflowX: narrow ? 'auto' : 'visible', flexShrink: 0 }}>
           {actions.map(([label, icon, enabled, onClick, why]) => (
             <Button
               key={label} variant="contained" onClick={onClick || undefined} disabled={!enabled} title={enabled ? label : `${label}: ${why}`}
-              sx={{ flexDirection: 'column', height: 64, minWidth: 0, px: 0.5, fontSize: { xs: 12, lg: 14 } }}
+              sx={(theme) => ({
+                flexDirection: 'column', height: 64, minWidth: 0, px: 0.5, fontSize: { xs: 12, lg: 14 }, borderRadius: 3.5, fontWeight: 700,
+                backgroundImage: `linear-gradient(160deg, ${theme.palette.primary.light}, ${theme.palette.primary.main} 55%, ${theme.palette.primary.dark})`,
+                boxShadow: `0 8px 16px -8px ${theme.palette.primary.main}, 0 0 0 1px rgba(0,0,0,.04)`,
+                '&:hover': { transform: 'translateY(-2px)', boxShadow: `0 14px 22px -10px ${theme.palette.primary.main}` },
+                '&.Mui-disabled': { backgroundImage: 'none', boxShadow: 'none' },
+              })}
             >
               {icon}{label}
             </Button>
@@ -385,8 +407,9 @@ export default function App({ active, view, onView, can = () => true }) {
         <Button variant="contained" size="large" onClick={() => (open ? setDialog({ type: 'new' }) : newOrder())} sx={{ flexShrink: 0, py: 1.25 }}>{t("+ New order")}</Button>
       </Box>
 
+      <Box sx={narrow ? { display: pane === 'order' ? 'flex' : 'none', minHeight: 0, minWidth: 0, '& > *': { flex: 1, minWidth: 0 } } : { display: 'contents' }}>
       <CartPanel
-        lines={lines} totals={totals} settings={settings} discountPercent={sent ? sent.discountPercent : discountPercent}
+        lines={lines} totals={totals} settings={settings} discountPercent={sent ? sent.discountPercent : discountPercent} discountAmount={sent ? sent.discountAmount : discountAmount} discountReason={sent ? sent.discountReason : discountPreset?.name}
         note={note} sent={sent} orderType={sent ? sent.type : orderType} tableNo={sent ? sent.tableNo || '' : tableNo}
         customer={sent ? (sent.customerName ? { name: sent.customerName } : null) : customer}
         heldCount={orders.filter((o) => o.status === 'HELD').length} busy={sending}
@@ -400,6 +423,16 @@ export default function App({ active, view, onView, can = () => true }) {
         onRemove={(key) => setLines((prev) => prev.filter((l) => l.key !== key))}
         onEdit={(line) => setDrawer({ product: allProducts.find((p) => p.id === line.productId), line })}
       />
+      </Box>
+
+      {narrow && (
+        <Stack direction="row" spacing={1} sx={{ gridRow: 2 }}>
+          <Button fullWidth size="large" variant={pane === 'menu' ? 'contained' : 'outlined'} onClick={() => setPane('menu')}>{t("Menu")}</Button>
+          <Button fullWidth size="large" variant={pane === 'order' ? 'contained' : 'outlined'} onClick={() => setPane('order')}>
+            {t("Order")} ({lines.reduce((n, l) => n + l.qty, 0)})
+          </Button>
+        </Stack>
+      )}
 
       {/* Closed from view if the sidebar is used to open another screen. */}
       {drawer && active && (
@@ -411,7 +444,7 @@ export default function App({ active, view, onView, can = () => true }) {
 
       {paying && (
         <PaymentDialog
-          total={totals.total} totals={totals} discountPercent={sent ? sent.discountPercent : discountPercent}
+          total={totals.total} totals={totals} discountPercent={sent ? sent.discountPercent : discountPercent} discountAmount={sent ? sent.discountAmount : discountAmount}
           customerId={sent ? sent.customerId : customer?.id} settings={settings} busy={sending} owing={sent?.payment?.method === 'credit'}
           hasCustomer={Boolean(sent ? sent.customerId || customer : customer)} onCustomer={() => setPicker('customer')}
           onClose={() => setPaying(false)} onPay={pay}
@@ -432,11 +465,32 @@ export default function App({ active, view, onView, can = () => true }) {
             <DialogContent>
               {dialog.type === 'new' && <Typography>{heldId ? t("This order stays on hold as it was.") : t("Unsent items will be removed.")}</Typography>}
               {dialog.type === 'void' && <Typography>{sent ? t("The kitchen will see it as cancelled.") : t("All items, discount and note will be removed.")}</Typography>}
-              {!['void', 'new'].includes(dialog.type) && (
+              {dialog.type === 'discount' && (
+                <ToggleButtonGroup exclusive fullWidth size="small" color="secondary" value={dialog.mode} sx={{ mb: 1.5 }}
+                  onChange={(_, mode) => mode && setDialog({ ...dialog, mode, value: '' })}>
+                  <ToggleButton value="amount">{t("Amount")}</ToggleButton>
+                  <ToggleButton value="percent">{t("Percent")}</ToggleButton>
+                  <ToggleButton value="preset">{t("Predefined")}</ToggleButton>
+                </ToggleButtonGroup>
+              )}
+              {dialog.type === 'discount' && dialog.mode === 'preset' && presets.length === 0 && (
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{t("No ready-made discounts yet.")}</Typography>
+              )}
+              {dialog.type === 'discount' && dialog.mode === 'preset' && presets.length > 0 && (
+                <Stack spacing={1} sx={{ mb: 1.5 }}>
+                  {presets.map((p) => (
+                    <Button
+                      key={p.id} variant={discountPreset?.id === p.id ? 'contained' : 'outlined'} color="secondary" sx={{ justifyContent: 'space-between', py: 1 }}
+                      onClick={() => { setDiscountPercent(p.percent); setDiscountAmount(0); setDiscountPreset({ id: p.id, name: p.name }); setDialog(null); }}
+                    ><span>{p.name}</span><b>{p.percent}%</b></Button>
+                  ))}
+                </Stack>
+              )}
+              {!['void', 'new'].includes(dialog.type) && !(dialog.type === 'discount' && dialog.mode === 'preset') && (
                 <TextField
                   autoFocus fullWidth margin="dense" value={dialog.value}
-                  label={{ discount: t("Discount %"), coupon: t("Coupon code") }[dialog.type] || t("Note")}
-                  type={dialog.type === 'discount' ? 'number' : 'text'}
+                  label={{ discount: dialog.mode === 'amount' ? t("Discount amount") : t("Discount %"), coupon: t("Coupon code") }[dialog.type] || t("Note")}
+                  type={dialog.type === 'discount' ? 'number' : 'text'} inputProps={dialog.type === 'discount' ? { min: 0, step: 'any', inputMode: 'decimal' } : undefined}
                   onChange={(e) => setDialog({ ...dialog, value: e.target.value })}
                 />
               )}
@@ -452,6 +506,13 @@ export default function App({ active, view, onView, can = () => true }) {
       <Snackbar open={Boolean(message)} message={message} autoHideDuration={4000} onClose={() => setMessage('')} anchorOrigin={{ vertical: 'top', horizontal: 'center' }} />
       <KitchenTicket order={ticket} />
       <Receipt order={bill} settings={settings} />
+      {active && needsShift && shiftInfo && !shiftInfo.shift && (
+        <OpenShiftDialog settings={settings} onOpened={(shift) => setShiftInfo({ ...shiftInfo, shift })} onLogout={onLogout} />
+      )}
+      <CashDesk
+        open={homeOpen} onClose={() => setHomeOpen(false)} shift={shiftInfo?.shift} hasPin={Boolean(shiftInfo?.hasPin)} reload={loadShift}
+        settings={settings} can={can} onRefreshMenu={load} onUnpaid={() => { loadOrders(); setOrderFilter('Unpaid'); setView('Orders'); }}
+      />
     </Box>
   );
 }

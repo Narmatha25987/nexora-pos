@@ -44,6 +44,7 @@ export const NAV_GROUPS = [
   {
     key: 'marketing', description: 'Offers, loyalty and campaigns', label: 'Marketing', items: [
       { key: 'promotions', description: 'Percent, flat, buy X get Y and other offers', label: 'Promotions', icon: 'promotions', status: 'ready', defaultRoles: [M] },
+      { key: 'discounts', description: 'Staff, sample and other ready-made discount percentages', label: 'Discount Presets', icon: 'discounts', status: 'ready', defaultRoles: [M] },
       { key: 'loyalty', description: 'Points earning and redemption programs', label: 'Loyalty', icon: 'loyalty', status: 'ready', defaultRoles: [M] },
       { key: 'combo_offers', description: 'Promotional bundles with a fixed price', label: 'Combo Offers', icon: 'comboOffers', status: 'planned', phase: 3, defaultRoles: [M] },
       { key: 'coupons', description: 'Coupon codes and vouchers', label: 'Coupons & Vouchers', icon: 'coupons', status: 'planned', phase: 3, defaultRoles: [M] },
@@ -90,7 +91,7 @@ export const NAV_GROUPS = [
       { key: 'payments', description: "Payment methods and settlements", label: "Payment Management", icon: 'payments', status: 'planned', phase: 7, defaultRoles: [M, A] },
       { key: 'recipe_costing', description: "Cost, margin and profitability per recipe", label: "Recipe Costing & Profitability", icon: 'costing', status: 'planned', phase: 7, defaultRoles: [M, I, A] },
       { key: 'tax_vat', description: "VAT rates and tax classes", label: "Tax & VAT Management", icon: 'tax', status: 'planned', phase: 7, defaultRoles: [M, A] },
-      { key: 'cash_register', description: "Open, close and balance the cash drawer", label: "Cash Register & Cash Closing", icon: 'cash', status: 'planned', phase: 7, defaultRoles: [M, C, A] },
+      { key: 'cash_register', description: "Open, close and balance the cash drawer", label: "Cash Register & Cash Closing", icon: 'cash', status: 'ready', phase: 7, defaultRoles: [M, C, A] },
       { key: 'refunds', description: "Refunds and returned items", label: "Refunds & Returns", icon: 'refunds', status: 'planned', phase: 7, defaultRoles: [M, C, A] },
       { key: 'pos_posting', description: "Automatic stock and finance entries from sales", label: "POS Posting", icon: 'posting', status: 'planned', phase: 7, defaultRoles: [M, A] },
       { key: 'financial_reports', description: "Trial balance, balance sheet and statements", label: "Financial Reports", icon: 'financeReport', status: 'planned', phase: 7, defaultRoles: [M, A] },
@@ -98,11 +99,11 @@ export const NAV_GROUPS = [
   },
   {
     key: 'payroll', description: "Employees, attendance, salary and payslips", label: "Payroll", items: [
-      { key: 'employees', description: "Staff records", label: "Employee Master", icon: 'employees', status: 'planned', phase: 8, defaultRoles: [M] },
-      { key: 'attendance', description: "Daily attendance and leave", label: "Attendance & Leave", icon: 'attendance', status: 'planned', phase: 8, defaultRoles: [M] },
-      { key: 'salary', description: "Monthly salary run", label: "Salary Processing", icon: 'salary', status: 'planned', phase: 8, defaultRoles: [M, A] },
-      { key: 'payslips', description: "Salary slips for each employee", label: "Payslips", icon: 'payslip', status: 'planned', phase: 8, defaultRoles: [M, A] },
-      { key: 'payroll_posting', description: "Send salary entries to Finance", label: "Payroll Posting", icon: 'posting', status: 'planned', phase: 8, defaultRoles: [M, A] },
+      { key: 'employees', description: "Staff records", label: "Employee Master", icon: 'employees', status: 'ready', defaultRoles: [M] },
+      { key: 'attendance', description: "Daily attendance and leave", label: "Attendance & Leave", icon: 'attendance', status: 'ready', defaultRoles: [M] },
+      { key: 'salary', description: "Monthly salary run", label: "Salary Processing", icon: 'salary', status: 'ready', defaultRoles: [M, A] },
+      { key: 'payslips', description: "Salary slips for each employee", label: "Payslips", icon: 'payslip', status: 'ready', defaultRoles: [M, A] },
+      { key: 'payroll_posting', description: "Send salary entries to Finance", label: "Payroll Posting", icon: 'posting', status: 'ready', defaultRoles: [M, A] },
     ],
   },
   {

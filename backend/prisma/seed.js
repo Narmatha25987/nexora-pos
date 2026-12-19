@@ -27,7 +27,7 @@ const MENU = {
 await prisma.setting.upsert({
   where: { id: 1 },
   update: {},
-  create: { id: 1, shopName: 'Nexora Touch POS' },
+  create: { id: 1, shopName: 'Nexora Point of Sale' },
 });
 
 let c = 0;

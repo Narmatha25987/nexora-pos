@@ -35,6 +35,7 @@ const prisma = {
   auditLog: { create: async () => ({}) },
   setting: { findUnique: async () => db.setting },
   outlet: { findFirst: async () => ({ id: 1 }) },
+  shift: { findFirst: async () => ({ id: 1 }) },
   product: {
     findMany: async ({ where = {} } = {}) => db.products.filter((p) => match(p, where)),
     findUnique: async ({ where }) => db.products.find((p) => p.id === where.id) || null,

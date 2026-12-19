@@ -102,6 +102,10 @@ model Order {
   status          String      @default("NEW")
   note            String?
   discountPercent Decimal     @default(0) @db.Decimal(5, 2)
+  discountPresetId Int?
+  shiftId         Int?
+  discountAmount  Decimal     @default(0) @db.Decimal(12, 3)
+  discountReason  String?
   subtotal        Decimal     @db.Decimal(12, 3)
   discount        Decimal     @db.Decimal(12, 3)
   tax             Decimal     @db.Decimal(12, 3)
@@ -166,6 +170,7 @@ model User {
   name         String
   role         String   @default("CASHIER")
   passwordHash String
+  pinHash      String?
   isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())
   outletId     Int?
@@ -291,6 +296,7 @@ model Outlet {
   purchaseOrders PurchaseOrder[]
   grns      Grn[]
   purchaseReturns PurchaseReturn[]
+  employees Employee[]
 }
 
 // Units of measurement. kind: WEIGHT, VOLUME, COUNT or OTHER. factor = how many of the kind's base unit make one of this
@@ -705,4 +711,184 @@ model DistributionLine {
   product        Product      @relation(fields: [productId], references: [id])
 
   @@index([distributionId])
+}
+
+// ============ Payroll (Phase 8) ============
+model Employee {
+  id                    Int                @id @default(autoincrement())
+  code                  String             @unique
+  name                  String
+  designation           String             @default("")
+  department            String?
+  outletId              Int?
+  phone                 String?
+  email                 String?
+  civilId               String?
+  nationality           String?
+  joinDate              DateTime
+  leaveDate             DateTime?
+  isActive              Boolean            @default(true)
+  basicSalary           Decimal            @default(0) @db.Decimal(12, 3)
+  housingAllowance      Decimal            @default(0) @db.Decimal(12, 3)
+  transportAllowance    Decimal            @default(0) @db.Decimal(12, 3)
+  otherAllowance        Decimal            @default(0) @db.Decimal(12, 3)
+  socialSecurityPercent Decimal            @default(0) @db.Decimal(5, 2)
+  payMethod             String             @default("BANK")
+  bankName              String?
+  bankAccount           String?
+  createdAt             DateTime           @default(now())
+  outlet                Outlet?            @relation(fields: [outletId], references: [id], onDelete: SetNull)
+  attendance            AttendanceRecord[]
+  payslips              Payslip[]
+
+  @@index([isActive])
+}
+
+// status: PRESENT, ABSENT, LEAVE (with leaveType ANNUAL / SICK / UNPAID / OTHER), HALF_DAY, WEEKLY_OFF, HOLIDAY.
+model AttendanceRecord {
+  id            Int      @id @default(autoincrement())
+  employeeId    Int
+  date          DateTime @db.Date
+  status        String
+  leaveType     String?
+  overtimeHours Decimal  @default(0) @db.Decimal(5, 2)
+  lateMinutes   Int      @default(0)
+  note          String?
+  username      String?
+  updatedAt     DateTime @default(now())
+  employee      Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, date])
+  @@index([date])
+}
+
+// status: DRAFT (can be recalculated and adjusted), APPROVED, PAID, CANCELLED.
+model SalaryRun {
+  id              Int              @id @default(autoincrement())
+  month           String
+  status          String           @default("DRAFT")
+  employeeCount   Int              @default(0)
+  totalGross      Decimal          @default(0) @db.Decimal(14, 3)
+  totalDeductions Decimal          @default(0) @db.Decimal(14, 3)
+  totalNet        Decimal          @default(0) @db.Decimal(14, 3)
+  payMethod       String?
+  paidDate        DateTime?
+  note            String?
+  username        String?
+  approvedBy      String?
+  paidBy          String?
+  createdAt       DateTime         @default(now())
+  approvedAt      DateTime?
+  paidAt          DateTime?
+  payslips        Payslip[]
+  postings        PayrollPosting[]
+
+  @@index([month])
+}
+
+model Payslip {
+  id               Int       @id @default(autoincrement())
+  runId            Int
+  employeeId       Int
+  code             String
+  name             String
+  designation      String    @default("")
+  department       String?
+  presentDays      Decimal   @default(0) @db.Decimal(6, 2)
+  absentDays       Decimal   @default(0) @db.Decimal(6, 2)
+  halfDays         Decimal   @default(0) @db.Decimal(6, 2)
+  paidLeaveDays    Decimal   @default(0) @db.Decimal(6, 2)
+  unpaidLeaveDays  Decimal   @default(0) @db.Decimal(6, 2)
+  overtimeHours    Decimal   @default(0) @db.Decimal(6, 2)
+  basic            Decimal   @default(0) @db.Decimal(12, 3)
+  housing          Decimal   @default(0) @db.Decimal(12, 3)
+  transport        Decimal   @default(0) @db.Decimal(12, 3)
+  otherAllowance   Decimal   @default(0) @db.Decimal(12, 3)
+  overtimePay      Decimal   @default(0) @db.Decimal(12, 3)
+  bonus            Decimal   @default(0) @db.Decimal(12, 3)
+  otherEarnings    Decimal   @default(0) @db.Decimal(12, 3)
+  gross            Decimal   @default(0) @db.Decimal(12, 3)
+  absenceDeduction Decimal   @default(0) @db.Decimal(12, 3)
+  socialSecurity   Decimal   @default(0) @db.Decimal(12, 3)
+  advanceDeduction Decimal   @default(0) @db.Decimal(12, 3)
+  otherDeduction   Decimal   @default(0) @db.Decimal(12, 3)
+  netPay           Decimal   @default(0) @db.Decimal(12, 3)
+  note             String?
+  run              SalaryRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  employee         Employee  @relation(fields: [employeeId], references: [id])
+
+  @@unique([runId, employeeId])
+}
+
+// Balanced entries waiting for the Finance module (Phase 7). kind: ACCRUAL (run approved) or PAYMENT (run paid).
+model PayrollPosting {
+  id        Int       @id @default(autoincrement())
+  runId     Int
+  kind      String
+  status    String    @default("POSTED")
+  total     Decimal   @db.Decimal(14, 3)
+  lines     Json
+  username  String?
+  createdAt DateTime  @default(now())
+  run       SalaryRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, kind])
+}
+
+// A named percentage the cashier can pick in the Discount box. Orders keep the preset's id and name.
+model DiscountPreset {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  percent   Decimal  @db.Decimal(5, 2)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
+
+// A cashier's till session. The opening cash is always entered (zero is allowed). Orders paid during it carry its id.
+model Shift {
+  id           Int      @id @default(autoincrement())
+  userId       Int
+  userName     String
+  outletId     Int?
+  businessDay  String
+  status       String   @default("OPEN")
+  openingCash  Decimal  @db.Decimal(12, 3)
+  openedAt     DateTime @default(now())
+  closedAt     DateTime?
+  expectedCash Decimal? @db.Decimal(12, 3)
+  countedCash  Decimal? @db.Decimal(12, 3)
+  difference   Decimal? @db.Decimal(12, 3)
+  closeNote    String?
+
+  @@index([userId, status])
+  @@index([businessDay])
+}
+
+// type: IN (pay in), OUT (pay out) or CHECK (spot count; amount is the counted cash).
+model CashMovement {
+  id             Int      @id @default(autoincrement())
+  shiftId        Int
+  type           String
+  amount         Decimal  @db.Decimal(12, 3)
+  reason         String?
+  expectedCash   Decimal? @db.Decimal(12, 3)
+  difference     Decimal? @db.Decimal(12, 3)
+  userId         Int
+  userName       String
+  approvedById   Int?
+  approvedByName String?
+  createdAt      DateTime @default(now())
+
+  @@index([shiftId])
+}
+
+// One row per closed business day. snapshot holds the day's totals as JSON text.
+model DayClose {
+  id           Int      @id @default(autoincrement())
+  businessDay  String   @unique
+  closedById   Int
+  closedByName String
+  closedAt     DateTime @default(now())
+  note         String?
+  snapshot     String
 }

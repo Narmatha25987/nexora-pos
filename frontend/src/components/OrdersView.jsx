@@ -20,14 +20,14 @@ export default function OrdersView({ orders, settings, filter, onFilter, onStatu
         {Object.keys(FILTERS).map((name) => (
           <Chip
             key={name} clickable color={filter === name ? 'primary' : 'default'} onClick={() => onFilter(name)}
-            label={`${t(name)} (${orders.filter(FILTERS[name]).length})`} sx={{ height: 40, fontWeight: 700 }}
+            label={`${t(name)} (${orders.filter(FILTERS[name]).length})`} sx={{ height: 40, fontWeight: 700, borderRadius: 5, px: 0.75, border: '1px solid', borderColor: filter === name ? 'primary.main' : 'divider', boxShadow: filter === name ? '0 6px 14px -6px rgba(249,115,22,.55)' : '0 1px 2px rgba(16,24,40,.05)' }}
           />
         ))}
       </Stack>
       {shown.length === 0 && <Typography color="text.secondary" textAlign="center" mt={4}>{t("No orders here.")}</Typography>}
     <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 1.5, alignContent: 'start' }}>
       {shown.map((o) => (
-        <Paper key={o.id} sx={{ p: 1.5 }}>
+        <Paper key={o.id} sx={{ p: 1.5, pt: 2, position: 'relative', overflow: 'hidden', border: '1px solid', borderColor: 'divider', borderRadius: 3.5, boxShadow: '0 1px 2px rgba(16,24,40,.05), 0 6px 14px -6px rgba(16,24,40,.14)', transition: 'transform .18s ease, box-shadow .22s ease', '&:hover': { transform: 'translateY(-2px)', boxShadow: '0 16px 26px -14px rgba(16,24,40,.35)' }, '&::before': { content: '""', position: 'absolute', left: 0, right: 0, top: 0, height: 4, bgcolor: o.status === 'CANCELLED' ? 'error.main' : o.status === 'COMPLETED' ? 'text.disabled' : o.status === 'READY' ? 'success.main' : 'primary.main' } }}>
           <Stack direction="row" justifyContent="space-between" alignItems="center">
             <Typography fontWeight={700}>#{o.number} · {o.type === 'TAKEAWAY' ? t("Takeaway") : t("Table {0}", [o.tableNo || '-'])}{o.customerName ? ` · ${o.customerName}` : ''}</Typography>
             <Chip size="small" color={o.status === 'CANCELLED' ? 'error' : o.status === 'COMPLETED' ? 'default' : 'primary'} label={t(STATUS_LABEL[o.status])} />

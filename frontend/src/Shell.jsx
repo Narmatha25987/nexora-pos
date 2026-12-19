@@ -5,7 +5,7 @@ import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import { POS_VIEWS, resolveRoute, routePath, startRoute, visibleNav } from '../../shared/navigation.js';
 import { isAdmin, permissionChecker } from './auth.js';
 import { sidebarLook, useAccent, useColorMode } from './theme.js';
-import { GROUP_ICONS } from './navIcons.jsx';
+import { GROUP_ICONS, NAV_ICONS } from './navIcons.jsx';
 import App from './App.jsx';
 import Breadcrumb from './components/Breadcrumb.jsx';
 import ModuleLanding from './components/ModuleLanding.jsx';
@@ -30,6 +30,11 @@ import BatchCostingPage from './pages/kitchen/BatchCostingPage.jsx';
 import QualityControlPage from './pages/kitchen/QualityControlPage.jsx';
 import DistributionPage from './pages/kitchen/DistributionPage.jsx';
 import SubKitchenPage from './pages/kitchen/SubKitchenPage.jsx';
+import EmployeesPage from './pages/payroll/EmployeesPage.jsx';
+import AttendancePage from './pages/payroll/AttendancePage.jsx';
+import SalaryPage from './pages/payroll/SalaryPage.jsx';
+import PayslipsPage from './pages/payroll/PayslipsPage.jsx';
+import PayrollPostingPage from './pages/payroll/PayrollPostingPage.jsx';
 import StockOverviewPage from './pages/inventory/StockOverviewPage.jsx';
 import OutletStockPage from './pages/inventory/OutletStockPage.jsx';
 import StockValuationPage from './pages/inventory/StockValuationPage.jsx';
@@ -40,6 +45,8 @@ import StockCountPage from './pages/inventory/StockCountPage.jsx';
 import SuppliersPage from './pages/SuppliersPage.jsx';
 import UnitsPage from './pages/UnitsPage.jsx';
 import PromotionsPage from './pages/PromotionsPage.jsx';
+import DiscountsPage from './pages/DiscountsPage.jsx';
+import CashRegisterPage from './pages/CashRegisterPage.jsx';
 import ProductsPage from './pages/ProductsPage.jsx';
 import RecipesPage from './pages/RecipesPage.jsx';
 import ReportsPage from './pages/ReportsPage.jsx';
@@ -53,12 +60,34 @@ import { t, roleLabel } from './i18n.js';
 export default function Shell({ user, onLogout }) {
   const has = useMemo(() => permissionChecker(user), [user.permissions]);
   const groups = useMemo(() => visibleNav(has), [has]);
+  // POS, Tables and Orders sit straight in the menu (one touch for billing); every other module keeps its tiles page.
+  const entries = useMemo(() => groups.flatMap((g) => {
+    const whole = { id: g.key, label: g.label, Icon: GROUP_ICONS[g.key], group: g, page: g.direct ? g.items[0].key : undefined };
+    if (g.key !== 'sales') return [whole];
+    const direct = ['pos', 'tables', 'orders'].map((k) => g.items.find((i) => i.key === k && i.status === 'ready')).filter(Boolean)
+      .map((i) => ({ id: i.key, label: i.label, Icon: NAV_ICONS[i.icon], group: g, page: i.key, exact: true }));
+    if (direct.length === 0) return [whole];
+    return g.items.some((i) => i.status === 'ready' && !['pos', 'tables', 'orders'].includes(i.key)) ? [...direct, { ...whole, rest: true }] : direct;
+  }), [groups]);
   // Cashiers and managers start with the narrow menu to give the screen more room.
   const [wide, setWide] = useState(() => isAdmin(user));
   // On a small screen the menu is always narrow, so the page keeps its room.
   const small = useMediaQuery('(max-width:899px)');
   const open = wide && !small;
   const setOpen = setWide;
+  // Name label beside a menu icon while the menu is narrow. Drawn by hand (fixed position) so nothing can clip or hide it.
+  const [tip, setTip] = useState(null);
+  const tipTimer = useRef(null);
+  const showTip = (e, g) => {
+    if (open) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    setTip({ label: g.label, top: r.top + r.height / 2, left: r.right + 10 });
+    clearTimeout(tipTimer.current);
+    // A finger has no hover: show the name for a moment after the touch.
+    if (e.pointerType === 'touch') tipTimer.current = setTimeout(() => setTip(null), 1800);
+  };
+  const hideTip = (e) => { if (e?.pointerType !== 'touch') setTip(null); };
+  useEffect(() => { if (open) setTip(null); }, [open]);
   const [hash, setHash] = useState(() => window.location.hash);
   useEffect(() => {
     const onHash = () => setHash(window.location.hash);
@@ -172,14 +201,15 @@ export default function Shell({ user, onLogout }) {
 
         {/* Only the main modules; their pages are tiles on the module's own landing page. */}
         <Stack component="ul" spacing={0.5} sx={{ flex: 1, minHeight: 0, overflowY: 'auto', p: 1, m: 0, listStyle: 'none' }}>
-          {groups.map((g) => {
-            const Icon = GROUP_ICONS[g.key];
-            const selected = route.group === g.key;
+          {entries.map((g) => {
+            const Icon = g.Icon;
+            const selected = g.exact ? route.group === g.group.key && route.page === g.page : g.rest ? route.group === g.group.key && !(route.page in POS_VIEWS) : route.group === g.group.key;
             return (
-              <li key={g.key}>
-                <Tooltip title={open ? '' : t(g.label)} placement="right">
+              <li key={g.id}>
                   <ButtonBase
-                    aria-label={t(g.label)} aria-current={selected ? 'true' : undefined} onClick={() => go(g.key, g.direct ? g.items[0].key : undefined)}
+                    aria-label={t(g.label)} aria-current={selected ? 'true' : undefined} onClick={() => { setTip(null); go(g.group.key, g.page); }}
+                    onPointerEnter={(e) => showTip(e, g)} onPointerDown={(e) => e.pointerType === 'touch' && showTip(e, g)} onPointerMove={(e) => !tip && showTip(e, g)} onFocus={(e) => showTip(e, g)} onPointerLeave={hideTip} onBlur={() => setTip(null)}
+                    title={open ? undefined : t(g.label)}
                     sx={{
                       width: '100%', minHeight: 46, py: 0.75, px: open ? 1.5 : 0, gap: 1.5, justifyContent: open ? 'flex-start' : 'center', textAlign: 'left', borderRadius: 2,
                       color: selected ? '#fff' : ink, bgcolor: selected ? 'primary.main' : 'transparent', transition: 'transform .15s',
@@ -188,15 +218,20 @@ export default function Shell({ user, onLogout }) {
                     }}
                   >
                     <Icon />
-                    {open && <Typography fontWeight={600} fontSize={14} lineHeight={1.25}>{g.label}</Typography>}
+                    {open && <Typography fontWeight={600} fontSize={14} lineHeight={1.25}>{t(g.label)}</Typography>}
                   </ButtonBase>
-                </Tooltip>
               </li>
             );
           })}
         </Stack>
 
       </Box>
+
+      {tip && !open && (
+        <Box role="tooltip" sx={{ position: 'fixed', top: tip.top, left: tip.left, transform: 'translateY(-50%)', zIndex: 3000, pointerEvents: 'none', bgcolor: '#1F2A3C', color: '#fff', borderRadius: 2, px: 1.5, py: 0.75, boxShadow: '0 6px 20px rgba(0,0,0,.35)', maxWidth: 260 }}>
+          <Typography component="div" fontSize={13} fontWeight={700}>{t(tip.label)}</Typography>
+        </Box>
+      )}
 
       <Box component="main" sx={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
         {/* Top bar on every screen: breadcrumb, POS view switch, date/time + calendar, notifications, user menu. */}
@@ -210,7 +245,7 @@ export default function Shell({ user, onLogout }) {
           {/* Stays mounted while the master screens are open, so the current order is not lost. */}
           {posAllowed && (
             <Box sx={{ height: '100%', display: page in POS_VIEWS ? 'block' : 'none' }}>
-              <App active={page in POS_VIEWS} view={POS_VIEWS[page] || 'POS'} onView={(v) => go('sales', v.toLowerCase())} can={has} />
+              <App active={page in POS_VIEWS} view={POS_VIEWS[page] || 'POS'} onView={(v) => go('sales', v.toLowerCase())} can={has} onLogout={logout} />
             </Box>
           )}
           {!page && <ModuleLanding group={group} lastPage={lastPage.current[group.key]} onHome={home} onOpen={(key) => go(group.key, key)} />}
@@ -220,6 +255,8 @@ export default function Shell({ user, onLogout }) {
           {allowedPage('products') && <ProductsPage can={has} />}
           {allowedPage('ingredients') && <IngredientsPage can={has} />}
           {allowedPage('recipes') && <RecipesPage can={has} />}
+          {allowedPage('discounts') && <DiscountsPage can={has} />}
+          {allowedPage('cash_register') && <CashRegisterPage can={has} />}
           {allowedPage('promotions') && <PromotionsPage can={has} />}
           {allowedPage('loyalty') && <LoyaltyPage user={user} can={has} />}
           {allowedPage('users') && <UsersPage user={user} can={has} />}
@@ -241,6 +278,11 @@ export default function Shell({ user, onLogout }) {
           {allowedPage('quality_control') && <QualityControlPage user={user} can={has} />}
           {allowedPage('distribution') && <DistributionPage user={user} can={has} />}
           {allowedPage('sub_kitchen') && <SubKitchenPage user={user} can={has} />}
+          {allowedPage('employees') && <EmployeesPage can={has} />}
+          {allowedPage('attendance') && <AttendancePage can={has} />}
+          {allowedPage('salary') && <SalaryPage can={has} />}
+          {allowedPage('payslips') && <PayslipsPage />}
+          {allowedPage('payroll_posting') && <PayrollPostingPage can={has} />}
           {allowedPage('stock_overview') && <StockOverviewPage user={user} />}
           {allowedPage('outlet_stock') && <OutletStockPage />}
           {allowedPage('stock_valuation') && <StockValuationPage />}

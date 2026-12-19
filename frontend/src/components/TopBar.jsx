@@ -108,8 +108,9 @@ export default function TopBar({ user, has, crumbs, showCrumbs, extra, onLogout,
   const role = roleLabel(user.role);
 
   return (
-    <Stack direction="row" alignItems="center" spacing={1} sx={{ px: { xs: 1.5, md: 2.5 }, minHeight: 56, borderBottom: 1, borderColor: 'divider', bgcolor: 'var(--topbar)', backdropFilter: 'blur(10px)', flexShrink: 0 }}>
-      <Box flex={1} minWidth={0}>{showCrumbs && <Breadcrumb crumbs={crumbs} />}</Box>
+    <Stack direction="row" alignItems="center" spacing={1} sx={{ px: { xs: 1.5, md: 2.5 }, minHeight: 56, overflowX: 'auto', borderBottom: 1, borderColor: 'divider', bgcolor: 'var(--topbar)', backdropFilter: 'blur(10px)', flexShrink: 0 }}>
+      <Box flex={1} minWidth={0} sx={{ display: 'none', overflow: 'hidden', '@media (min-width:1000px)': { display: 'block' } }}>{showCrumbs && <Breadcrumb crumbs={crumbs} />}</Box>
+      <Box flex={1} sx={{ display: { xs: 'block', md: 'none' } }} />
       {extra}
       <Preferences />
 

@@ -54,3 +54,10 @@ test('payment amounts', () => {
   assert.throws(() => checkPayment(183.75, 'cash', 100, 2));
   assert.throws(() => checkPayment(183.75, 'gold', 200, 2));
 });
+
+test('a fixed amount discount comes off before tax and never goes below zero', () => {
+  assert.deepEqual(cartTotals([{ unitPrice: 2, qty: 2 }], 0, 5, 3, { amount: 0.5 }), { subtotal: 4, discount: 0.5, tax: 0.175, total: 3.675, promo: 0, points: 0 });
+  assert.equal(cartTotals([{ unitPrice: 2, qty: 2 }], 0, 5, 3, { amount: 99 }).total, 0);
+  assert.equal(cartTotals([{ unitPrice: 2, qty: 2 }], 10, 5, 3, { amount: 1 }).discount, 0.4, 'a percentage wins if both are given');
+  assert.equal(cartTotals([{ unitPrice: 2, qty: 2 }], 0, 5, 3, { amount: 1, promo: 3.5 }).discount, 0.5, 'only what is left after offers');
+});

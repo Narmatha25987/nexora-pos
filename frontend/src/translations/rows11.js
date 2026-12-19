@@ -1,0 +1,22 @@
+// Discount presets. Each row is [English, Arabic, Hindi]. Machine-written: have a native speaker check them.
+export default [
+  [`Discount Presets`, `خصومات جاهزة`, `तैयार छूट`],
+  [`Ready-made discount percentages the cashier can pick, such as staff or sample discounts.`, `نسب خصم جاهزة يمكن للكاشير اختيارها، مثل خصم الموظفين أو العينات.`, `कैशियर के चुनने के लिए तैयार छूट प्रतिशत, जैसे स्टाफ या सैंपल छूट।`],
+  [`Staff, sample and other ready-made discount percentages`, `نسب خصم جاهزة للموظفين والعينات وغيرها`, `स्टाफ, सैंपल और अन्य तैयार छूट प्रतिशत`],
+  [`Add discount`, `إضافة خصم`, `छूट जोड़ें`],
+  [`New discount`, `خصم جديد`, `नई छूट`],
+  [`Edit discount`, `تعديل الخصم`, `छूट संपादित करें`],
+  [`Percentage`, `النسبة المئوية`, `प्रतिशत`],
+  [`Shown to the cashier. Example: Staff Discount 30%`, `يظهر للكاشير. مثال: خصم الموظفين 30%`, `कैशियर को दिखता है। उदाहरण: स्टाफ छूट 30%`],
+  [`More than 0, up to 100.`, `أكثر من 0 وحتى 100.`, `0 से अधिक, 100 तक।`],
+  [`A switched-off discount is hidden from the cashier.`, `الخصم المعطّل يكون مخفياً عن الكاشير.`, `बंद की गई छूट कैशियर से छिपी रहती है।`],
+  [`Ready-made discounts`, `خصومات جاهزة`, `तैयार छूट`],
+  [`Or type a percentage`, `أو اكتب نسبة مئوية`, `या प्रतिशत लिखें`],
+  [`Discount ({0})`, `الخصم ({0})`, `छूट ({0})`],
+  [`That discount is no longer available. Choose another one.`, `هذا الخصم لم يعد متاحاً. اختر خصماً آخر.`, `यह छूट अब उपलब्ध नहीं है। कोई दूसरी चुनें।`],
+  [`Amount`, `المبلغ`, `राशि`],
+  [`Percent`, `نسبة`, `प्रतिशत`],
+  [`Predefined`, `جاهز`, `पूर्वनिर्धारित`],
+  [`Discount amount`, `مبلغ الخصم`, `छूट राशि`],
+  [`No ready-made discounts yet.`, `لا توجد خصومات جاهزة بعد.`, `अभी कोई तैयार छूट नहीं है।`],
+];

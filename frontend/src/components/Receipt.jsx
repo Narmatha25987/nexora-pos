@@ -27,7 +27,7 @@ export default function Receipt({ order, settings }) {
         <tbody>
           {row(t('Subtotal'), money(totals.subtotal, settings))}
           {totals.promoDiscount > 0 && row(t("Offers{0}", [(order.promos || []).filter((p) => p.amount > 0).length ? ` (${order.promos.filter((p) => p.amount > 0).map((p) => p.title).join(', ')})` : '']), `- ${money(totals.promoDiscount, settings)}`)}
-          {totals.discount > 0 && row(t("Discount ({0}%)", [order.discountPercent]), `- ${money(totals.discount, settings)}`)}
+          {totals.discount > 0 && row(order.discountReason ? t("Discount ({0})", [order.discountReason]) : order.discountPercent > 0 ? t("Discount ({0}%)", [order.discountPercent]) : t("Discount"), `- ${money(totals.discount, settings)}`)}
           {totals.pointsDiscount > 0 && row(t("Points used ({0})", [order.pointsRedeemed]), `- ${money(totals.pointsDiscount, settings)}`)}
           {row(`${settings.taxName} (${settings.taxPercent}%)`, money(totals.tax, settings))}
           {row(<b>{t("Total")}</b>, <b>{money(totals.total, settings)}</b>)}

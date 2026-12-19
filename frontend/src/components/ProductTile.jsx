@@ -19,9 +19,13 @@ export default function ProductTile({ product, settings, onClick }) {
     <ButtonBase
       onClick={onClick} disabled={out}
       sx={{
-        bgcolor: 'background.paper', borderRadius: 3, overflow: 'hidden', flexDirection: 'column', alignItems: 'stretch',
-        textAlign: 'center', border: '2px solid', borderColor: customizable && !out ? 'primary.main' : 'transparent',
-        boxShadow: '0 2px 6px rgba(90,52,24,.14)', '&:active': { transform: 'scale(.97)' },
+        position: 'relative', bgcolor: 'background.paper', borderRadius: 3.5, overflow: 'hidden', flexDirection: 'column', alignItems: 'stretch',
+        textAlign: 'center', border: '1px solid', borderColor: customizable && !out ? 'primary.main' : 'divider',
+        boxShadow: '0 1px 2px rgba(16,24,40,.05), 0 4px 10px -4px rgba(16,24,40,.12)',
+        transition: 'transform .18s ease, box-shadow .22s ease, border-color .2s ease',
+        '&:hover': { transform: 'translateY(-3px)', boxShadow: '0 14px 24px -12px rgba(16,24,40,.35), 0 2px 6px rgba(16,24,40,.08)', borderColor: 'primary.main' },
+        '&:active': { transform: 'scale(.97)' },
+        '&.Mui-disabled': { opacity: 0.75 },
       }}
     >
       {/* 4:3 matches the 400 x 300 photos, so nothing is cropped. */}
