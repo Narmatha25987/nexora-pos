@@ -59,4 +59,28 @@ export function authRoutes(app, prisma, route, jwtSecret) {
   }));
 
   app.get('/api/auth/me', (req, res) => res.json(req.user));
+
+  // Profile endpoints - accessible to all authenticated users
+  app.get('/api/profile', (req, res) => {
+    res.json({
+      id: req.user.id,
+      username: req.user.username,
+      name: req.user.name,
+      role: req.user.role,
+    });
+  });
+
+  app.post('/api/profile/password', route(async (req, res) => {
+    const { oldPassword, newPassword } = req.body || {};
+    if (!oldPassword || !newPassword) throw new BadRequest('Enter both passwords.');
+    if (newPassword.length < 6) throw new BadRequest('Password must be at least 6 characters.');
+
+    const user = await prisma.user.findUnique({ where: { id: req.user.id } });
+    const ok = await bcrypt.compare(oldPassword, user.passwordHash);
+    if (!ok) throw new Unauthorized('Current password is incorrect.');
+
+    const passwordHash = await bcrypt.hash(newPassword, 10);
+    await prisma.user.update({ where: { id: req.user.id }, data: { passwordHash } });
+    res.json({ ok: true, message: 'Password changed successfully.' });
+  }));
 }

@@ -124,7 +124,7 @@ export const NAV_GROUPS = [
   {
     key: 'administration', description: 'Users, settings and system tools', label: 'Administration', items: [
       { key: 'users', description: 'Logins, roles and permissions', label: 'Users & Roles', icon: 'users', status: 'ready', defaultRoles: [] },
-      { key: 'settings', description: 'Shop, tables, tax and theme', label: 'Settings', icon: 'settings', status: 'ready', defaultRoles: [M, C, K, I, A] },
+      { key: 'settings', description: 'Shop name, tables, currency and tax', label: 'Settings', icon: 'settings', status: 'ready', defaultRoles: [M] },
       { key: 'outlets', description: 'Branches and outlets, each with its own stock and sales', label: 'Outlet Management', icon: 'outlets', status: 'ready', defaultRoles: [] },
       { key: 'localization', description: 'Currency, language and Arabic layout', label: 'Currency & Localization', icon: 'localization', status: 'planned', phase: 10, defaultRoles: [] },
       { key: 'printers', description: 'Receipt and kitchen ticket printing', label: 'Printer & Receipt Settings', icon: 'printer', status: 'planned', phase: null, defaultRoles: [M] },

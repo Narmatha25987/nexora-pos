@@ -234,12 +234,10 @@ export default function Shell({ user, onLogout }) {
       )}
 
       <Box component="main" sx={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-        {/* Top bar on every screen: breadcrumb, POS view switch, date/time + calendar, notifications, user menu. */}
+        {/* Top bar on every screen: breadcrumb, date/time + calendar, notifications, user menu. */}
+        {/* POS/Orders/Tables navigation moved to sidebar for cleaner UI */}
         <TopBar
           user={user} has={has} crumbs={crumbs} showCrumbs={Boolean(page)} onLogout={logout} onGo={go}
-          extra={page in POS_VIEWS && group.items.filter((i) => i.key in POS_VIEWS).map((i) => (
-            <Chip key={i.key} clickable label={POS_VIEWS[i.key]} color={page === i.key ? 'primary' : 'default'} onClick={() => go(group.key, i.key)} aria-current={page === i.key ? 'page' : undefined} sx={{ height: 34, px: 0.5 }} />
-          ))}
         />
         <Box sx={{ flex: 1, minHeight: 0 }}>
           {/* Stays mounted while the master screens are open, so the current order is not lost. */}

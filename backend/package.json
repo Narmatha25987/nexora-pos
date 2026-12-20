@@ -9,6 +9,7 @@
     "db:setup": "prisma migrate deploy && prisma generate",
     "seed": "node prisma/seed.js",
     "seed:recipes": "node prisma/seed-recipes.js",
+    "seed:all": "npm run seed && npm run seed:recipes && npm run prices:omr && npm run costs:omr",
     "prices:omr": "node prisma/set-omr-prices.js",
     "costs:omr": "node prisma/set-omr-costs.js",
     "test:offers": "node test/offers-flow.mjs",

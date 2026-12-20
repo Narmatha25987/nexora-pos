@@ -104,22 +104,57 @@ export default function CashDesk({ open, onClose, shift, hasPin, reload, setting
         {screen === 'home' && (
           <>
             {shift && (
-              <Box sx={{ bgcolor: 'action.hover', borderRadius: 1, p: 1.5, mb: 1 }}>
-                <Typography variant="caption" color="text.secondary">{t("Your shift, opened {0}", [new Date(shift.openedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })])}</Typography>
-                <Line label={t("Opening cash")} value={m(shift.openingCash)} />
-                <Line label={t("Cash sales")} value={m(shift.cashSales)} />
-                <Line label={t("Pay in / Pay out")} value={`${m(shift.payIn)} / ${m(shift.payOut)}`} />
-                <Line bold label={t("Cash that should be in the drawer")} value={m(shift.expectedCash)} />
-                <Line label={t("All sales ({0} bills)", [shift.bills])} value={m(shift.sales)} />
+              <Box sx={{ background: 'linear-gradient(135deg, #F26B21 0%, #F5A623 100%)', borderRadius: 2, p: 2, mb: 2, color: '#fff' }}>
+                <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.9)' }}>{t("Your shift, opened {0}", [new Date(shift.openedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })])}</Typography>
+                <Box sx={{ mt: 1.5, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2 }}>
+                  <div>
+                    <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.8)', display: 'block' }}>{t("Opening cash")}</Typography>
+                    <Typography fontWeight={700} fontSize={18}>{m(shift.openingCash)}</Typography>
+                  </div>
+                  <div>
+                    <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.8)', display: 'block' }}>{t("Cash sales")}</Typography>
+                    <Typography fontWeight={700} fontSize={18}>{m(shift.cashSales)}</Typography>
+                  </div>
+                  <div>
+                    <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.8)', display: 'block' }}>{t("Pay in / Out")}</Typography>
+                    <Typography fontWeight={700} fontSize={16}>{m(shift.payIn)} / {m(shift.payOut)}</Typography>
+                  </div>
+                  <div>
+                    <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.8)', display: 'block' }}>{t("Bills")}</Typography>
+                    <Typography fontWeight={700} fontSize={18}>{shift.bills}</Typography>
+                  </div>
+                </Box>
+                <Box sx={{ mt: 2, pt: 2, borderTop: '1px solid rgba(255,255,255,0.3)' }}>
+                  <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.8)' }}>{t("Cash that should be in the drawer")}</Typography>
+                  <Typography fontWeight={800} fontSize={22}>{m(shift.expectedCash)}</Typography>
+                </Box>
               </Box>
             )}
-            <List disablePadding>
-              {tasks.map(([label, icon, , onClick]) => (
-                <ListItemButton key={label} onClick={onClick} sx={{ minHeight: 52 }}>
-                  <ListItemIcon sx={{ minWidth: 40 }}>{icon}</ListItemIcon><ListItemText primary={label} />
-                </ListItemButton>
-              ))}
-            </List>
+            <Stack spacing={1}>
+              {tasks.map(([label, icon], idx) => {
+                const colors = ['#F26B21', '#2563EB', '#22A06B', '#8B5CF6', '#E5484D', '#0E8C99', '#F5A623'];
+                const color = colors[idx % colors.length];
+                return (
+                  <ListItemButton
+                    key={label}
+                    onClick={tasks[idx][3]}
+                    sx={{
+                      minHeight: 56,
+                      borderRadius: 2,
+                      border: `2px solid ${color}`,
+                      bgcolor: 'background.paper',
+                      transition: 'all .2s',
+                      '&:hover': { bgcolor: color, color: '#fff', boxShadow: `0 6px 16px ${color}40` },
+                      '& .MuiListItemIcon-root': { color: color, transition: 'color .2s' },
+                      '&:hover .MuiListItemIcon-root': { color: '#fff' },
+                    }}
+                  >
+                    <ListItemIcon sx={{ minWidth: 40, fontSize: 24 }}>{icon}</ListItemIcon>
+                    <ListItemText primary={label} primaryTypographyProps={{ fontWeight: 600 }} />
+                  </ListItemButton>
+                );
+              })}
+            </Stack>
           </>
         )}
 

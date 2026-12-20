@@ -7,6 +7,7 @@ import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import DoneAllIcon from '@mui/icons-material/DoneAll';
 import LogoutIcon from '@mui/icons-material/Logout';
 import NotificationsNoneIcon from '@mui/icons-material/NotificationsNone';
+import PersonOutlinedIcon from '@mui/icons-material/PersonOutlined';
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
 import RoomServiceOutlinedIcon from '@mui/icons-material/RoomServiceOutlined';
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
@@ -15,6 +16,7 @@ import PauseCircleOutlineIcon from '@mui/icons-material/PauseCircleOutline';
 import { api } from '../api.js';
 import Breadcrumb from './Breadcrumb.jsx';
 import Preferences from './Preferences.jsx';
+import ProfileDialog from './ProfileDialog.jsx';
 import { t, locale, roleLabel } from '../i18n.js';
 
 const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
@@ -103,6 +105,7 @@ export default function TopBar({ user, has, crumbs, showCrumbs, extra, onLogout,
   const [calAnchor, setCalAnchor] = useState(null);
   const [bellAnchor, setBellAnchor] = useState(null);
   const [userAnchor, setUserAnchor] = useState(null);
+  const [profileOpen, setProfileOpen] = useState(false);
   const canSee = has('orders.view') || has('pos.view') || has('tables.view');
   const alerts = useAlerts(canSee);
   const role = roleLabel(user.role);
@@ -173,6 +176,9 @@ export default function TopBar({ user, has, crumbs, showCrumbs, extra, onLogout,
           <Typography variant="body2" color="text.secondary">{role}</Typography>
         </Box>
         <Divider />
+        <MenuItem onClick={() => { setUserAnchor(null); setProfileOpen(true); }}>
+          <ListItemIcon><PersonOutlinedIcon fontSize="small" /></ListItemIcon>{t("My Profile")}
+        </MenuItem>
         {has('settings.view') && (
           <MenuItem onClick={() => { setUserAnchor(null); onGo('administration', 'settings'); }}>
             <ListItemIcon><SettingsOutlinedIcon fontSize="small" /></ListItemIcon>{t("Settings")}
@@ -182,6 +188,8 @@ export default function TopBar({ user, has, crumbs, showCrumbs, extra, onLogout,
           <ListItemIcon><LogoutIcon fontSize="small" color="error" /></ListItemIcon>{t("Log out")}
         </MenuItem>
       </Menu>
+
+      <ProfileDialog open={profileOpen} user={user} onClose={() => setProfileOpen(false)} />
     </Stack>
   );
 }
