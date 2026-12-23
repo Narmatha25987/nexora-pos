@@ -4,11 +4,10 @@ import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import CheckIcon from '@mui/icons-material/Check';
 import SaveIcon from '@mui/icons-material/Save';
 import { api } from '../api.js';
-import { ACCENTS, SIDEBARS, sidebarLook, useAccent } from '../theme.js';
+import ThemeSettings from './ThemeSettings.jsx';
 import { t } from '../i18n.js';
 
 export default function ProfileDialog({ open, user, onClose }) {
-  const { accent, setAccent, sidebar, setSidebar } = useAccent();
   const [oldPassword, setOldPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -121,66 +120,7 @@ export default function ProfileDialog({ open, user, onClose }) {
 
           <Divider />
 
-          {/* Theme Settings */}
-          <Box>
-            <Typography fontWeight={700} sx={{ mb: 1.5 }}>{t("Colour Theme")}</Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>{t("Buttons, highlights and table headers use this colour. It is saved for your login on this device.")}</Typography>
-            <Stack direction="row" flexWrap="wrap" gap={1.5}>
-              {ACCENTS.map((a) => (
-                <Button
-                  key={a.key}
-                  onClick={() => setAccent(a.key)}
-                  aria-label={t("{0} theme", [t(a.label)])}
-                  aria-pressed={accent === a.key}
-                  sx={{
-                    flexDirection: 'column',
-                    gap: 0.5,
-                    p: 1,
-                    borderRadius: 2,
-                    border: '2px solid',
-                    borderColor: accent === a.key ? a.color : 'transparent',
-                    width: 84,
-                    '&:hover': { borderColor: a.color },
-                  }}
-                >
-                  <Box sx={{ width: 40, height: 40, borderRadius: '50%', bgcolor: a.color, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff' }}>
-                    {accent === a.key && <CheckIcon />}
-                  </Box>
-                  <Typography variant="caption" fontWeight={accent === a.key ? 700 : 500}>{t(a.label)}</Typography>
-                </Button>
-              ))}
-            </Stack>
-
-            <Typography fontWeight={700} sx={{ mt: 2.5, mb: 1 }}>{t("Sidebar Colour")}</Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>{t("The menu on the left and the page headings. Dark, gradient or light.")}</Typography>
-            {['Dark', 'Gradient', 'Light'].map((group) => (
-              <Box key={group} sx={{ mt: 1.5 }}>
-                <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: 1 }}>
-                  {t(group)}
-                </Typography>
-                <Stack direction="row" flexWrap="wrap" gap={1.5} sx={{ mt: 0.75 }}>
-                  {SIDEBARS.filter((x) => x.group === group).map((x) => {
-                    const look = sidebarLook(x.key, accent);
-                    const chosen = sidebar === x.key;
-                    return (
-                      <Button
-                        key={x.key}
-                        onClick={() => setSidebar(x.key)}
-                        aria-label={t("{0} sidebar", [t(x.label)])}
-                        aria-pressed={chosen}
-                        sx={{ flexDirection: 'column', gap: 0.5, p: 0.75, borderRadius: 2, border: '2px solid', borderColor: chosen ? 'primary.main' : 'transparent', width: 84 }}
-                      >
-                        <Box sx={{ width: 64, height: 44, borderRadius: 1.5, background: look.css, border: '1px solid #D5D9E0', color: look.dark ? '#fff' : '#1F2A3C', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          {chosen ? <CheckIcon /> : <Box sx={{ width: 30, height: 4, borderRadius: 2, bgcolor: 'currentColor', opacity: 0.45 }} />}
-                        </Box>
-                        <Typography variant="caption" fontWeight={chosen ? 700 : 500}>{t(x.label)}</Typography>
-                      </Button>
-                    );
-                  })}
-                </Stack>
-              </Box>
-            ))}
-          </Box>
+          <ThemeSettings />
 
           <Button variant="outlined" onClick={onClose} fullWidth>
             {t("Close")}
