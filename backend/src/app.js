@@ -1,4 +1,4 @@
-import { canMove, cartTotals, checkPayment, checkSplit, customize } from '../../shared/pricing.js';
+import { canMove, cartTotals, checkPayment, checkSplit, priceItem } from '../../shared/pricing.js';
 import { adminRoutes } from './admin.js';
 import { peopleRoutes } from './people.js';
 import { authRoutes } from './auth.js';
@@ -21,7 +21,16 @@ const recipeItem = (r) => ({
   standardQty: Number(r.standardQty), minQty: Number(r.minQty), maxQty: Number(r.maxQty),
   stepQty: Number(r.stepQty), stepPrice: Number(r.stepPrice), available: r.ingredient.isActive !== false,
 });
-const withRecipe = { recipe: { orderBy: { sortOrder: 'asc' }, include: { ingredient: true } } };
+const withRecipe = {
+  recipe: { orderBy: { sortOrder: 'asc' }, include: { ingredient: true } },
+  modifierGroups: { include: { group: { include: { options: { orderBy: { sortOrder: 'asc' } } } } } },
+};
+// The active modifier groups of a product, each with its active options.
+const modifierGroupsOf = (p) => (p.modifierGroups || []).map((link) => link.group)
+  .filter((g) => g.isActive !== false)
+  .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name))
+  .map((g) => ({ id: g.id, name: g.name, required: g.required, multiple: g.multiple, maxSelect: g.maxSelect, options: g.options.filter((o) => o.isActive !== false).map((o) => ({ id: o.id, name: o.name, price: Number(o.price) })) }))
+  .filter((g) => g.options.length > 0);
 
 const orderJson = (o) => ({
   id: o.id, number: 1000 + o.id, type: o.type, tableNo: o.tableNo, status: o.status, note: o.note,
@@ -87,7 +96,7 @@ export function createApp(prisma, { express, cors, jwtSecret }) {
     const top = categories.filter((c) => !c.parentId);
     const productJson = (p) => ({
       id: p.id, sku: p.sku, barcode: p.barcode, name: p.name, price: Number(p.price), imageUrl: p.imageUrl,
-      isSoldOut: Boolean(p.isSoldOut), recipe: p.recipe.map(recipeItem),
+      isSoldOut: Boolean(p.isSoldOut), recipe: p.recipe.map(recipeItem), modifierGroups: modifierGroupsOf(p),
     });
     res.json({
       settings: setting,
@@ -127,7 +136,7 @@ export function createApp(prisma, { express, cors, jwtSecret }) {
       if (!Number.isInteger(qty) || qty < 1 || qty > 999) throw new BadRequest(`${product.name}: wrong quantity.`);
       let result;
       try {
-        result = customize(Number(product.price), product.recipe.map(recipeItem), l.quantities, decimals);
+        result = priceItem({ price: Number(product.price), recipe: product.recipe.map(recipeItem), modifierGroups: modifierGroupsOf(product) }, l.quantities, l.modifierIds, decimals);
       } catch (error) {
         throw new BadRequest(`${product.name} - ${error.message}`);
       }

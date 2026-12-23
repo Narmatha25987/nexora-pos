@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canMove, cartTotals, checkPayment, customize, defaultQuantities, describeChange, soldOut } from './pricing.js';
+import { canMove, cartTotals, checkPayment, customize, defaultQuantities, describeChange, priceItem, soldOut } from './pricing.js';
 
 const recipe = [
   { id: 1, name: 'Flour', unit: 'g', standardQty: 100, minQty: 100, maxQty: 100, stepQty: 100, stepPrice: 0 },
@@ -74,4 +74,20 @@ test('split payment', async () => {
   assert.throws(() => checkSplit(10, [{ method: 'card', amount: 6 }, { method: 'wallet', amount: 5 }], 3)); // card over
   assert.throws(() => checkSplit(10, [{ method: 'credit', amount: 5 }, { method: 'cash', amount: 5 }], 3));
   assert.throws(() => checkSplit(10, [{ method: 'cash', amount: 10 }], 3)); // one part is not a split
+});
+
+test('modifier choices add their price and follow the group rules', () => {
+  const groups = [
+    { id: 1, name: 'Size', required: true, multiple: false, maxSelect: 1, options: [{ id: 1, name: 'Regular', price: 0 }, { id: 2, name: 'Large', price: 0.3 }] },
+    { id: 2, name: 'Extras', required: false, multiple: true, maxSelect: 1, options: [{ id: 3, name: 'Shot', price: 0.25 }, { id: 4, name: 'Syrup', price: 0.15 }] },
+  ];
+  const item = { price: 1.2, recipe: [], modifierGroups: groups };
+  const priced = priceItem(item, {}, [2, 3], 3);
+  assert.equal(priced.unitPrice, 1.75);
+  assert.deepEqual(priced.changes.map(describeChange), ['Size: Large', 'Extras: Shot']);
+  assert.throws(() => priceItem(item, {}, [], 3), /Choose Size/);
+  assert.throws(() => priceItem(item, {}, [1, 2], 3), /at most 1/);
+  assert.throws(() => priceItem(item, {}, [1, 3, 4], 3), /at most 1/);
+  assert.throws(() => priceItem(item, {}, [1, 99], 3), /no longer available/);
+  assert.equal(priceItem(item, {}, [], 3, { strict: false }).unitPrice, 1.2);
 });

@@ -64,7 +64,7 @@ export default function ModifiersPage({ can = () => true }) {
         <TextField size="small" placeholder={t("Search")} value={search} onChange={(e) => setSearch(e.target.value)} sx={{ bgcolor: 'background.paper' }} />
         {canEdit && <Button variant="contained" startIcon={<AddIcon />} onClick={() => { setError(''); setForm({ ...EMPTY, options: [{ name: '', price: '', isActive: true }] }); }}>{t("Add group")}</Button>}
       </Stack>
-      <Alert severity="info" sx={{ py: 0 }}>{t("Groups are saved and linked to products here. Picking them at the POS comes in a later step.")}</Alert>
+      <Alert severity="info" sx={{ py: 0 }}>{t("The cashier is asked to choose from these groups when adding a linked product at the till.")}</Alert>
       {error && !form && <Alert severity="error">{error}</Alert>}
       <TableContainer component={Paper} sx={{ flex: 1 }}>
         <Table stickyHeader>

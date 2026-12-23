@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Box, ButtonBase, Chip, Typography } from '@mui/material';
 import TuneIcon from '@mui/icons-material/Tune';
-import { money, productSoldOut } from '../pricing.js';
+import { hasChoices, money, productSoldOut } from '../pricing.js';
 import { t } from '../i18n.js';
 
 // "Butter Sourdough Croissant" -> "butter-sourdough-croissant"
@@ -12,7 +12,7 @@ export default function ProductTile({ product, settings, onClick }) {
   const sources = [product.imageUrl, ...['jpg', 'jpeg', 'png', 'webp'].map((ext) => `/product-images/${slug}.${ext}`)]
     .filter(Boolean);
   const [index, setIndex] = useState(0);
-  const customizable = product.recipe.length > 0;
+  const customizable = hasChoices(product);
   const out = productSoldOut(product);
 
   return (

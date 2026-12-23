@@ -23,7 +23,7 @@ import OrdersView from './components/OrdersView.jsx';
 import ProductTile from './components/ProductTile.jsx';
 import SplashScreen from './components/SplashScreen.jsx';
 import { useApproval, useAsk, needsApproval } from './components/useDialogs.jsx';
-import { cartTotals, customize, defaultQuantities, money, productSoldOut } from './pricing.js';
+import { cartTotals, defaultQuantities, hasChoices, money, priceItem, productSoldOut } from './pricing.js';
 import { t } from './i18n.js';
 
 // Stays mounted while the master screens are open, so the current order is not lost.
@@ -113,19 +113,19 @@ export default function App({ active, view, onView, onLogout, can = () => true }
 
   const allProducts = menu?.categories.flatMap((c) => c.products) || [];
 
-  const addLine = (product, { quantities = defaultQuantities(product.recipe), instructions = '' } = {}) => {
-    const signature = JSON.stringify([product.id, customize(product.price, product.recipe, quantities, menu.settings.decimals).changes, instructions]);
-    const { changes, unitPrice } = customize(product.price, product.recipe, quantities, menu.settings.decimals);
+  const addLine = (product, { quantities = defaultQuantities(product.recipe), modifierIds = [], instructions = '' } = {}) => {
+    const { changes, unitPrice } = priceItem(product, quantities, modifierIds, menu.settings.decimals);
+    const signature = JSON.stringify([product.id, changes, instructions]);
     const key = nextKey.current++;
     setLines((prev) => (prev.some((l) => l.signature === signature)
       ? prev.map((l) => (l.signature === signature ? { ...l, qty: l.qty + 1 } : l))
-      : [...prev, { key, signature, productId: product.id, name: product.name, qty: 1, quantities, instructions, changes, unitPrice, customizable: product.recipe.length > 0 }]));
+      : [...prev, { key, signature, productId: product.id, name: product.name, qty: 1, quantities, modifierIds, instructions, changes, unitPrice, customizable: hasChoices(product) }]));
   };
 
   const pick = (product) => {
     if (sent) { setMessage(t("This order is already in the kitchen. Tap \"+ New\" to start another.")); return; }
     if (productSoldOut(product)) { setMessage(t("{0} is sold out.", [product.name])); return; }
-    if (product.recipe.length) setDrawer({ product });
+    if (hasChoices(product)) setDrawer({ product });
     else addLine(product);
   };
 
@@ -133,7 +133,7 @@ export default function App({ active, view, onView, onLogout, can = () => true }
     const { product, line } = drawer;
     if (!line) addLine(product, choice);
     else {
-      const { changes, unitPrice } = customize(product.price, product.recipe, choice.quantities, menu.settings.decimals);
+      const { changes, unitPrice } = priceItem(product, choice.quantities, choice.modifierIds, menu.settings.decimals);
       const signature = JSON.stringify([product.id, changes, choice.instructions]);
       setLines((prev) => prev.map((l) => (l.key === line.key ? { ...l, ...choice, changes, unitPrice, signature } : l)));
     }
@@ -244,19 +244,25 @@ export default function App({ active, view, onView, onLogout, can = () => true }
       if (l.isFree) continue; // free gifts are added again by the offer
       const product = allProducts.find((p) => p.id === l.productId);
       if (!product) { changed = true; continue; }
-      let quantities = Object.fromEntries(l.changes.map((c) => [c.recipeItemId, c.finalQty]));
+      let quantities = Object.fromEntries(l.changes.filter((c) => !c.optionId).map((c) => [c.recipeItemId, c.finalQty]));
+      // Options that have since been removed are dropped; a missing "must pick" choice is caught when the order is sent.
+      const offered = new Set((product.modifierGroups || []).flatMap((g) => g.options.map((o) => o.id)));
+      const chosen = l.changes.filter((c) => c.optionId).map((c) => c.optionId);
+      let modifierIds = chosen.filter((id) => offered.has(id));
+      if (modifierIds.length !== chosen.length) changed = true;
       let result;
       try {
-        result = customize(product.price, product.recipe, quantities, menu.settings.decimals);
+        result = priceItem(product, quantities, modifierIds, menu.settings.decimals, { strict: false });
       } catch {
-        // The recipe or stock changed while the order was on hold.
+        // The recipe, stock or choices changed while the order was on hold.
         changed = true;
         quantities = defaultQuantities(product.recipe);
-        try { result = customize(product.price, product.recipe, quantities, menu.settings.decimals); } catch { continue; }
+        modifierIds = [];
+        try { result = priceItem(product, quantities, modifierIds, menu.settings.decimals, { strict: false }); } catch { continue; }
       }
       restored.push({
         key: nextKey.current++, signature: JSON.stringify([product.id, result.changes, l.instructions]), productId: product.id,
-        name: product.name, qty: l.qty, quantities, instructions: l.instructions, ...result, customizable: product.recipe.length > 0,
+        name: product.name, qty: l.qty, quantities, modifierIds, instructions: l.instructions, ...result, customizable: hasChoices(product),
       });
     }
     setSent(null); setLines(restored); setOrderType(order.type); setTableNo(order.tableNo || '');

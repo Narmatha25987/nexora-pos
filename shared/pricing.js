@@ -31,7 +31,40 @@ export function customize(basePrice, recipe, quantities, decimals) {
   return { changes, unitPrice: fromMinor(toMinor(basePrice, decimals) + extra, decimals) };
 }
 
+/**
+ * Adds the chosen modifier options (size, extras...) to a priced item. groups: [{id,name,required,multiple,maxSelect,options:[{id,name,price}]}].
+ * Each choice becomes a change line so it prints wherever ingredient changes do. strict: false skips the "must pick" rules (for previews).
+ */
+export function applyModifiers(priced, groups = [], chosenIds = [], decimals, { strict = true } = {}) {
+  const wanted = new Set((chosenIds || []).map(Number));
+  let extra = 0;
+  const added = [];
+  for (const group of groups) {
+    const picked = group.options.filter((o) => wanted.has(o.id));
+    const limit = group.multiple ? group.maxSelect : 1;
+    if (strict && group.required && picked.length === 0) throw new Error(`Choose ${group.name}.`);
+    if (limit > 0 && picked.length > limit) throw new Error(`${group.name}: choose at most ${limit}.`);
+    for (const o of picked) {
+      wanted.delete(o.id);
+      const charge = toMinor(o.price, decimals);
+      extra += charge;
+      // recipeItemId is only a unique key here; it is text, so stock never mistakes it for an ingredient.
+      added.push({ recipeItemId: `m${o.id}`, optionId: o.id, group: group.name, name: o.name, standardQty: 0, finalQty: 1, charge: fromMinor(charge, decimals) });
+    }
+  }
+  if (wanted.size) throw new Error('A chosen option is no longer available.');
+  return { changes: [...priced.changes, ...added], unitPrice: fromMinor(toMinor(priced.unitPrice, decimals) + extra, decimals) };
+}
+
+/** Price of one item with its ingredient changes and modifier choices. */
+export const priceItem = (product, quantities, modifierIds, decimals, options) => applyModifiers(
+  customize(product.price, product.recipe, quantities, decimals), product.modifierGroups, modifierIds, decimals, options,
+);
+/** Does the till need to ask anything before adding this product? */
+export const hasChoices = (product) => product.recipe.length > 0 || (product.modifierGroups || []).length > 0;
+
 export function describeChange(c) {
+  if (c.optionId) return `${c.group}: ${c.name}`;
   if (c.finalQty === 0) return `NO ${c.name}`;
   if (c.standardQty === 0) return `Add ${c.name} ${c.finalQty} ${c.unit}`;
   if (c.finalQty > c.standardQty) return `Extra ${c.name} +${+(c.finalQty - c.standardQty).toFixed(3)} ${c.unit}`;
