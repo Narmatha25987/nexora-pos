@@ -278,6 +278,17 @@ export default function App({ active, view, onView, onLogout, can = () => true }
     loadIntoCart(order);
   };
 
+  // Copies a cancelled order into a new one. The old record is left as it is; discounts, coupon and
+  // table are not copied, and prices are today's.
+  const orderAgain = (order) => {
+    if (!sent && lines.length > 0) { setMessage(t("Hold or clear the current order first.")); return; }
+    const out = (l) => !l.isFree && allProducts.some((p) => p.id === l.productId && productSoldOut(p));
+    const soldOutNames = [...new Set(order.lines.filter(out).map((l) => l.name))];
+    newOrder();
+    loadIntoCart({ ...order, lines: order.lines.filter((l) => !out(l)), tableNo: '', discountPercent: 0, discountAmount: 0, discountPresetId: null, couponCode: '' });
+    if (soldOutNames.length) setMessage(t("{0} is sold out.", [soldOutNames.join(', ')]));
+  };
+
   // Back to the ingredients: nothing changes in the kitchen until the change is sent or billed.
   const changeOrder = () => {
     setAmending(sent); setHeldId(null);
@@ -475,7 +486,7 @@ export default function App({ active, view, onView, onLogout, can = () => true }
           ) : (
             <OrdersView
               orders={orders} settings={settings} filter={orderFilter} onFilter={setOrderFilter}
-              onStatus={(o, status) => (status === 'CANCELLED' ? cancelHeld(o) : setStatus(o, status))} onRefund={refundOrder} can={can} onPrint={printKot} onResume={resume} onPay={payFromOrders} onBill={printBill}
+              onStatus={(o, status) => (status === 'CANCELLED' ? cancelHeld(o) : setStatus(o, status))} onRefund={refundOrder} can={can} onPrint={printKot} onResume={resume} onReorder={orderAgain} onPay={payFromOrders} onBill={printBill}
             />
           )}
         </Box>
