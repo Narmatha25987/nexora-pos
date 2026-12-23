@@ -32,8 +32,7 @@ test('a cashier cannot reach master pages or modules she may not open, even by t
   assert.deepEqual(resolveRoute('#/masters/customers', cashier), startRoute(cashier));
   assert.deepEqual(resolveRoute('#/masters', cashier), startRoute(cashier));
   assert.deepEqual(resolveRoute('#/marketing/promotions', cashier), startRoute(cashier));
-  // Administration holds Settings for her, so a typed Users address opens that module's tiles (without Users & Roles)
-  assert.deepEqual(resolveRoute('#/administration/users', cashier), { group: 'administration', page: null });
+  assert.deepEqual(resolveRoute('#/administration/users', cashier), startRoute(cashier));
   assert.deepEqual(resolveRoute('#/reports/reports', cashier), { group: 'reports', page: 'reports' });
 });
 

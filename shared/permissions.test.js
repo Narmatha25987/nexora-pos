@@ -44,8 +44,8 @@ test('defaults keep what the existing roles could already do', () => {
   for (const p of ['users.view', 'users.edit', 'users.roles', 'settings.edit', 'loyalty.adjust']) assert.ok(!manager(p), `manager must not have ${p}`);
 
   const cashier = has('CASHIER');
-  for (const p of ['pos.view', 'orders.view', 'tables.view', 'orders.create', 'orders.pay', 'orders.discount', 'orders.void', 'orders.status', 'reports.view', 'settings.view']) assert.ok(cashier(p), p);
-  for (const p of ['customers.view', 'products.view', 'ingredients.view', 'recipes.view', 'promotions.view', 'loyalty.view', 'users.view', 'settings.edit']) assert.ok(!cashier(p), `cashier must not have ${p}`);
+  for (const p of ['pos.view', 'orders.view', 'tables.view', 'orders.create', 'orders.pay', 'orders.discount', 'orders.void', 'orders.status', 'reports.view']) assert.ok(cashier(p), p);
+  for (const p of ['customers.view', 'products.view', 'ingredients.view', 'recipes.view', 'promotions.view', 'loyalty.view', 'users.view', 'settings.view', 'settings.edit']) assert.ok(!cashier(p), `cashier must not have ${p}`);
 });
 
 test('kitchen staff see orders but cannot take money', () => {
@@ -84,8 +84,8 @@ test('the menu only shows pages a person may open, and hides empty groups', () =
   const groups = visibleNav(has('ACCOUNTANT')).map((g) => g.key);
   assert.ok(groups.includes('finance') && groups.includes('reports'));
   assert.ok(!groups.includes('marketing'));
-  assert.ok(groups.includes('administration')); // settings.view keeps this group, with only Settings inside
-  assert.deepEqual(visibleNav(has('ACCOUNTANT')).find((g) => g.key === 'administration').items.map((i) => i.key), ['settings']);
+  assert.ok(!groups.includes('administration')); // Settings is for managers; everyone else has My Profile
+  assert.deepEqual(visibleNav(has('MANAGER')).find((g) => g.key === 'administration').items.map((i) => i.key), ['settings', 'printers']);
   const adminLabels = visibleNav(has('ADMIN')).flatMap((g) => g.items.map((i) => i.key));
   assert.equal(adminLabels.length, NAV_ITEMS.length);
   assert.deepEqual(visibleNav(() => false), []);
