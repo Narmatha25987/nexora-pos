@@ -7,11 +7,13 @@ import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import { api } from '../api.js';
 import { lineCost, recipeRowError } from '../../../shared/costing.js';
 import { t } from '../i18n.js';
+import { useAsk } from '../components/useDialogs.jsx';
 
 const INPUTS = [['standardQty', 'Net qty'], ['yieldPercent', 'Yield %'], ['minQty', 'Min'], ['maxQty', 'Max'], ['stepQty', 'Step'], ['stepPrice', 'Extra price']];
 
 export default function RecipesPage({ can = () => true }) {
   const canEdit = can('recipes.edit');
+  const [ask, askNode] = useAsk();
   const [products, setProducts] = useState([]);
   const [ingredients, setIngredients] = useState([]);
   const [selected, setSelected] = useState(null); // product being edited
@@ -26,8 +28,8 @@ export default function RecipesPage({ can = () => true }) {
     api('/api/ingredients').then(setIngredients).catch(fail);
   }, []);
 
-  const choose = (p) => {
-    if (dirty && !window.confirm(t("Leave without saving the changes to this recipe?"))) return;
+  const choose = async (p) => {
+    if (dirty && !(await ask({ title: t("Leave without saving the changes to this recipe?"), confirmLabel: t("Leave"), danger: true }))) return;
     setSelected(p); setItems(p.items); setDirty(false); setStatus(null);
   };
   const change = (next) => { setItems(next); setDirty(true); setStatus(null); };
@@ -54,6 +56,7 @@ export default function RecipesPage({ can = () => true }) {
 
   return (
     <Box sx={{ height: '100%', display: 'grid', gridTemplateColumns: '260px minmax(0, 1fr)', gridTemplateRows: 'minmax(0, 1fr)', gap: 2, p: { xs: 1.5, md: 2.5 } }}>
+      {askNode}
       <Paper sx={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
         <TextField size="small" placeholder={t("Search products")} value={search} onChange={(e) => setSearch(e.target.value)} sx={{ m: 1 }} />
         <List sx={{ overflowY: 'auto', flex: 1 }}>

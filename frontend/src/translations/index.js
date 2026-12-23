@@ -11,9 +11,10 @@ import rows9 from './rows9.js';
 import rows10 from './rows10.js';
 import rows11 from './rows11.js';
 import rows12 from './rows12.js';
+import rows13 from './rows13.js';
 
 const LANG_COLUMNS = { ar: 1, hi: 2 };
 export const DICT = { ar: {}, hi: {} };
-for (const row of [...rows1, ...rows2, ...rows3, ...rows4, ...rows5, ...rows6, ...rows7, ...rows8, ...rows9, ...rows10, ...rows11, ...rows12]) {
+for (const row of [...rows1, ...rows2, ...rows3, ...rows4, ...rows5, ...rows6, ...rows7, ...rows8, ...rows9, ...rows10, ...rows11, ...rows12, ...rows13]) {
   for (const [lang, col] of Object.entries(LANG_COLUMNS)) if (row[col]) DICT[lang][row[0]] = row[col];
 }

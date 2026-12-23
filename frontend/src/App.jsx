@@ -9,7 +9,6 @@ import SoupKitchenIcon from '@mui/icons-material/SoupKitchen';
 import BlockIcon from '@mui/icons-material/Block';
 import PercentIcon from '@mui/icons-material/Percent';
 import NoteAltIcon from '@mui/icons-material/NoteAlt';
-import SellIcon from '@mui/icons-material/Sell';
 import HomeIcon from '@mui/icons-material/Home';
 import { api } from './api.js';
 import CartPanel from './components/CartPanel.jsx';
@@ -22,7 +21,9 @@ import CustomizeDrawer from './components/CustomizeDrawer.jsx';
 import KitchenTicket from './components/KitchenTicket.jsx';
 import OrdersView from './components/OrdersView.jsx';
 import ProductTile from './components/ProductTile.jsx';
-import { cartTotals, customize, defaultQuantities, soldOut } from './pricing.js';
+import SplashScreen from './components/SplashScreen.jsx';
+import { useApproval, useAsk, needsApproval } from './components/useDialogs.jsx';
+import { cartTotals, customize, defaultQuantities, money, soldOut } from './pricing.js';
 import { t } from './i18n.js';
 
 // Stays mounted while the master screens are open, so the current order is not lost.
@@ -51,6 +52,9 @@ export default function App({ active, view, onView, onLogout, can = () => true }
   const [orders, setOrders] = useState([]);
   const [drawer, setDrawer] = useState(null); // { product, line? }
   const [dialog, setDialog] = useState(null); // { type: 'discount' | 'note' | 'void', value }
+  const [discountToken, setDiscountToken] = useState(null); // a manager's approval of the discount on this order
+  const [askApproval, approvalNode] = useApproval(can);
+  const [ask, askNode] = useAsk();
   const [ticket, setTicket] = useState(null);
   const [customer, setCustomer] = useState(null);
   const [heldId, setHeldId] = useState(null); // set while a resumed held order is on screen
@@ -61,6 +65,8 @@ export default function App({ active, view, onView, onLogout, can = () => true }
   const [orderFilter, setOrderFilter] = useState('Kitchen');
   const [shiftInfo, setShiftInfo] = useState(null); // { shift, hasPin } once loaded; shift is null until it is opened
   const [homeOpen, setHomeOpen] = useState(false);
+  const [shiftSkipped, setShiftSkipped] = useState(false); // "Use another menu": hides the Open shift window until payment is tried or POS is opened again
+  useEffect(() => { if (!active) setShiftSkipped(false); }, [active]);
   const [couponCode, setCouponCode] = useState('');
   const [offers, setOffers] = useState({ promoDiscount: 0, applied: [], freeItems: [] }); // preview of the offers on the unsent cart
   const nextKey = useRef(1);
@@ -163,7 +169,7 @@ export default function App({ active, view, onView, onLogout, can = () => true }
   }, []);
 
   if (error) return <Box p={3}><Alert severity="error" action={<Button onClick={load}>{t("Retry")}</Button>}>{error}</Alert></Box>;
-  if (!menu) return <Box p={6} textAlign="center"><CircularProgress /></Box>;
+  if (!menu) return <SplashScreen fullScreen={false} delay={0} />;
 
   const { settings } = menu;
   const totals = sent ? sent.totals : (() => {
@@ -177,19 +183,32 @@ export default function App({ active, view, onView, onLogout, can = () => true }
 
   const newOrder = () => {
     setLines([]); setDiscountPercent(0); setDiscountAmount(0); setDiscountPreset(null); setNote(''); setTableNo(''); setOrderType('DINE_IN'); setSent(null); setView('POS');
-    setCustomer(null); setHeldId(null); setAmending(null); setCouponCode('');
+    setCustomer(null); setHeldId(null); setAmending(null); setCouponCode(''); setDiscountToken(null);
   };
 
   const orderBody = (extra) => JSON.stringify({
     type: orderType, tableNo: orderType === 'DINE_IN' ? tableNo : '', note, discountPercent, discountAmount, discountPresetId: discountPreset?.id, lines,
-    customerId: customer?.id, heldId, amendId: amending?.id, couponCode, ...extra,
+    customerId: customer?.id, heldId, amendId: amending?.id, couponCode, approvalToken: discountToken, ...extra,
   });
+
+  // Saves the order. If the discount approval has run out (it lasts 30 minutes) a manager is asked again.
+  const postOrder = async (extra) => {
+    try {
+      return await api('/api/orders', { method: 'POST', body: orderBody(extra) });
+    } catch (e) {
+      if (!needsApproval(e)) throw e;
+      const token = await askApproval('discount', t("This order has a discount that needs a manager's approval."));
+      if (token === undefined) throw e;
+      setDiscountToken(token);
+      return api('/api/orders', { method: 'POST', body: orderBody({ ...extra, approvalToken: token }) });
+    }
+  };
 
   const sendToKitchen = async () => {
     if (orderType === 'DINE_IN' && !tableNo) { setMessage(t("Choose a table first.")); setPicker('table'); return; }
     setSending(true);
     try {
-      const order = await api('/api/orders', { method: 'POST', body: orderBody() });
+      const order = await postOrder();
       setHeldId(null);
       setSent({ ...order, changed: Boolean(amending) });
       setAmending(null);
@@ -206,7 +225,7 @@ export default function App({ active, view, onView, onLogout, can = () => true }
   const holdOrder = async () => {
     setSending(true);
     try {
-      const order = await api('/api/orders', { method: 'POST', body: orderBody({ hold: true }) });
+      const order = await postOrder({ hold: true });
       newOrder();
       loadOrders();
       setMessage(t("Order #{0} is on hold.", [order.number]));
@@ -266,6 +285,7 @@ export default function App({ active, view, onView, onLogout, can = () => true }
 
   const openPayment = () => {
     if (!can('orders.pay')) { setMessage(t("You do not have permission to take payment.")); return; }
+    if (needsShift && shiftInfo && !shiftInfo.shift) { setShiftSkipped(false); return; } // the shift is still needed to take payment
     if (!sent && orderType === 'DINE_IN' && !tableNo) { setMessage(t("Choose a table first.")); setPicker('table'); return; }
     setPaying(true);
   };
@@ -283,7 +303,7 @@ export default function App({ active, view, onView, onLogout, can = () => true }
     try {
       let order = sent;
       if (!order) {
-        order = await api('/api/orders', { method: 'POST', body: orderBody() });
+        order = await postOrder();
         showOrder({ ...order, changed: Boolean(amending) });
         setAmending(null);
       }
@@ -302,9 +322,9 @@ export default function App({ active, view, onView, onLogout, can = () => true }
     }
   };
 
-  const setStatus = async (order, status) => {
+  const setStatus = async (order, status, extra) => {
     try {
-      const updated = await api(`/api/orders/${order.id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) });
+      const updated = await api(`/api/orders/${order.id}/status`, { method: 'PATCH', body: JSON.stringify({ status, ...extra }) });
       setSent((current) => (current?.id === updated.id ? updated : current));
     } catch (e) {
       setMessage(e.message);
@@ -312,17 +332,65 @@ export default function App({ active, view, onView, onLogout, can = () => true }
     loadOrders();
   };
 
-  const confirm = () => {
+  // A cashier's discount needs a manager's PIN; a manager gives it straight away.
+  const approveDiscount = async (apply, size) => {
+    if (size > 0) {
+      const token = await askApproval('discount', t("A discount needs a manager's approval."));
+      if (token === undefined) return;
+      setDiscountToken(token);
+    } else {
+      setDiscountToken(null);
+    }
+    apply();
+  };
+
+  const refundOrder = async (order) => {
+    const reason = await ask({ title: t("Refund bill #{0}?", [order.number]), message: t("The whole bill is cancelled and the money is paid back to the customer."), reasonLabel: t("Reason for the refund"), confirmLabel: t("Refund"), danger: true });
+    if (!reason) return;
+    const token = await askApproval('refund', t("Refund bill #{0}.", [order.number]));
+    if (token === undefined) return;
+    try {
+      const r = await api(`/api/orders/${order.id}/refund`, { method: 'POST', body: JSON.stringify({ reason, approvalToken: token }) });
+      setMessage(r.cashBack > 0 ? t("Refunded. Pay back {0} from the drawer.", [money(r.cashBack, settings)]) : t("Refunded."));
+      if (sent?.id === order.id) newOrder();
+      loadShift();
+    } catch (e) {
+      setMessage(e.message);
+    }
+    loadOrders();
+  };
+
+  const cancelHeld = async (order) => {
+    const reason = await ask({ title: t("Cancel held order #{0}?", [order.number]), reasonLabel: t("Reason"), confirmLabel: t("Cancel order"), danger: true });
+    if (reason) setStatus(order, 'CANCELLED', { reason });
+  };
+
+  const confirm = async () => {
     if (dialog.type === 'discount') {
       const n = Math.max(0, Number(dialog.value) || 0);
-      if (dialog.mode === 'amount') { setDiscountAmount(n); setDiscountPercent(0); } else { setDiscountPercent(Math.min(100, n)); setDiscountAmount(0); }
-      setDiscountPreset(null);
+      const mode = dialog.mode;
+      setDialog(null);
+      await approveDiscount(() => {
+        if (mode === 'amount') { setDiscountAmount(n); setDiscountPercent(0); } else { setDiscountPercent(Math.min(100, n)); setDiscountAmount(0); }
+        setDiscountPreset(null);
+      }, n);
+      return;
     }
     if (dialog.type === 'note') setNote(dialog.value.trim());
     if (dialog.type === 'coupon') setCouponCode(dialog.value.trim().toUpperCase());
     if (dialog.type === 'void') {
-      if (sent) setStatus(sent, 'CANCELLED');
-      else { if (heldId) setStatus({ id: heldId }, 'CANCELLED'); newOrder(); }
+      if (sent) {
+        const reason = String(dialog.value || '').trim();
+        if (!reason) return;
+        setDialog(null);
+        // A bill that is on hold never reached the kitchen, so it needs no manager.
+        const token = sent.status === 'HELD' ? null : await askApproval('void', t("Cancelling a sent order needs a manager's approval."));
+        if (token === undefined) return;
+        setStatus(sent, 'CANCELLED', { reason, approvalToken: token });
+        return;
+      }
+      if (heldId) setStatus({ id: heldId }, 'CANCELLED', { reason: 'Cleared at the till' });
+      newOrder();
     }
     if (dialog.type === 'new') newOrder(); // a resumed held order stays on hold
     setDialog(null);
@@ -335,18 +403,19 @@ export default function App({ active, view, onView, onLogout, can = () => true }
     [t("Kitchen"), <SoupKitchenIcon />, open && !sending && can('orders.create'), sendToKitchen, can('orders.create') ? (sent ? t("Already sent") : t("Add an item first")) : t("You do not have permission")],
     [t("Void"), <BlockIcon />, cancellable && can('orders.void'), () => setDialog({ type: 'void' }), can('orders.void') ? t("Nothing to void") : t("You do not have permission")],
     [t("Discount"), <PercentIcon />, open && can('orders.discount'), () => { api('/api/discount-presets').then(setPresets).catch(() => setPresets([])); setDialog({ type: 'discount', mode: discountAmount > 0 ? 'amount' : 'percent', value: discountPreset ? '' : String(discountAmount || discountPercent || '') }); }, can('orders.discount') ? t("Needs an unsent order") : t("You do not have permission")],
-    [t("Notes"), <NoteAltIcon />, !sent, () => setDialog({ type: 'note', value: note }), t("Order already sent")],
-    [t("Tags"), <SellIcon />, false, null, t("Coming later")],
+    [t("Notes"), <NoteAltIcon />, open, () => setDialog({ type: 'note', value: note }), sent ? t("Order already sent") : t("Add an item first")],
     [t("Home"), <HomeIcon />, needsShift, () => { loadShift(); setHomeOpen(true); }, t("You do not have permission")],
   ];
 
   return (
     <Box sx={{ height: '100%', display: 'grid', gridTemplateColumns: narrow ? 'minmax(0, 1fr)' : 'clamp(290px, 30%, 440px) 1fr', gridTemplateRows: narrow ? 'minmax(0, 1fr) auto' : 'minmax(0, 1fr)', gap: 1.5, p: 1.5 }}>
       <Box sx={{ order: 1, display: narrow && pane === 'order' ? 'none' : 'flex', flexDirection: 'column', gap: 1, minHeight: 0, minWidth: 0 }}>
-        <Box sx={{ display: 'grid', gridTemplateColumns: narrow ? 'repeat(7, 66px)' : 'repeat(7, 1fr)', gap: 1, overflowX: narrow ? 'auto' : 'visible', flexShrink: 0 }}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: narrow ? 'repeat(6, 66px)' : 'repeat(6, 1fr)', gap: 1, overflowX: narrow ? 'auto' : 'visible', flexShrink: 0 }}>
           {actions.map(([label, icon, enabled, onClick, why]) => (
+            // A disabled button gets no mouse events, so the hint sits on a wrapper around it.
+            <Box key={label} component="span" title={enabled ? label : `${label}: ${why}`} sx={{ display: 'block', minWidth: 0 }}>
             <Button
-              key={label} variant="contained" onClick={onClick || undefined} disabled={!enabled} title={enabled ? label : `${label}: ${why}`}
+              fullWidth variant="contained" onClick={onClick || undefined} disabled={!enabled}
               sx={(theme) => ({
                 flexDirection: 'column', height: 64, minWidth: 0, px: 0.5, fontSize: { xs: 12, lg: 14 }, borderRadius: 3.5, fontWeight: 700,
                 backgroundImage: `linear-gradient(160deg, ${theme.palette.primary.light}, ${theme.palette.primary.main} 55%, ${theme.palette.primary.dark})`,
@@ -357,6 +426,7 @@ export default function App({ active, view, onView, onLogout, can = () => true }
             >
               {icon}{label}
             </Button>
+            </Box>
           ))}
         </Box>
 
@@ -399,7 +469,7 @@ export default function App({ active, view, onView, onLogout, can = () => true }
           ) : (
             <OrdersView
               orders={orders} settings={settings} filter={orderFilter} onFilter={setOrderFilter}
-              onStatus={setStatus} can={can} onPrint={printKot} onResume={resume} onPay={payFromOrders} onBill={printBill}
+              onStatus={(o, status) => (status === 'CANCELLED' ? cancelHeld(o) : setStatus(o, status))} onRefund={refundOrder} can={can} onPrint={printKot} onResume={resume} onPay={payFromOrders} onBill={printBill}
             />
           )}
         </Box>
@@ -481,10 +551,13 @@ export default function App({ active, view, onView, onLogout, can = () => true }
                   {presets.map((p) => (
                     <Button
                       key={p.id} variant={discountPreset?.id === p.id ? 'contained' : 'outlined'} color="secondary" sx={{ justifyContent: 'space-between', py: 1 }}
-                      onClick={() => { setDiscountPercent(p.percent); setDiscountAmount(0); setDiscountPreset({ id: p.id, name: p.name }); setDialog(null); }}
+                      onClick={() => { setDialog(null); approveDiscount(() => { setDiscountPercent(p.percent); setDiscountAmount(0); setDiscountPreset({ id: p.id, name: p.name }); }, p.percent); }}
                     ><span>{p.name}</span><b>{p.percent}%</b></Button>
                   ))}
                 </Stack>
+              )}
+              {dialog.type === 'void' && sent && (
+                <TextField autoFocus fullWidth margin="dense" label={t("Reason for cancelling")} value={dialog.value || ''} inputProps={{ maxLength: 200 }} onChange={(e) => setDialog({ ...dialog, value: e.target.value })} />
               )}
               {!['void', 'new'].includes(dialog.type) && !(dialog.type === 'discount' && dialog.mode === 'preset') && (
                 <TextField
@@ -497,17 +570,19 @@ export default function App({ active, view, onView, onLogout, can = () => true }
             </DialogContent>
             <DialogActions>
               <Button onClick={() => setDialog(null)}>{t("Back")}</Button>
-              <Button type="submit" variant="contained">{t("OK")}</Button>
+              <Button type="submit" variant="contained" disabled={dialog.type === 'void' && Boolean(sent) && !String(dialog.value || '').trim()}>{t("OK")}</Button>
             </DialogActions>
           </Box>
         )}
       </Dialog>
 
+      {approvalNode}
+      {askNode}
       <Snackbar open={Boolean(message)} message={message} autoHideDuration={4000} onClose={() => setMessage('')} anchorOrigin={{ vertical: 'top', horizontal: 'center' }} />
       <KitchenTicket order={ticket} />
       <Receipt order={bill} settings={settings} />
-      {active && needsShift && shiftInfo && !shiftInfo.shift && (
-        <OpenShiftDialog settings={settings} onOpened={(shift) => setShiftInfo({ ...shiftInfo, shift })} onLogout={onLogout} />
+      {active && needsShift && shiftInfo && !shiftInfo.shift && !shiftSkipped && (
+        <OpenShiftDialog settings={settings} onOpened={(shift) => setShiftInfo({ ...shiftInfo, shift })} onLogout={onLogout} onSkip={() => setShiftSkipped(true)} />
       )}
       <CashDesk
         open={homeOpen} onClose={() => setHomeOpen(false)} shift={shiftInfo?.shift} hasPin={Boolean(shiftInfo?.hasPin)} reload={loadShift}

@@ -25,6 +25,14 @@ const duplicate = (what) => (error) => {
   throw error;
 };
 
+// A split bill counts each part under its own payment method.
+const paymentParts = (o) => (o.paymentMethod === 'split' && Array.isArray(o.paymentSplits) && o.paymentSplits.length ? o.paymentSplits.map((p) => ({ method: p.method, amount: Number(p.amount) })) : [{ method: o.paymentMethod, amount: Number(o.total) }]);
+const paymentGroups = (orders) => {
+  const map = new Map();
+  for (const o of orders) for (const p of paymentParts(o)) { const g = map.get(p.method) || { key: p.method, bills: 0, amount: 0 }; g.bills += 1; g.amount += p.amount; map.set(p.method, g); }
+  return [...map.values()].map((g) => ({ ...g, amount: Math.round(g.amount * 1000) / 1000 })).sort((a, b) => b.amount - a.amount);
+};
+
 export function adminRoutes(app, prisma, route) {
   // ---- Customers: list with totals, and editing (the POS already adds and searches them) ----
   app.get('/api/customers/summary', route(async (req, res) => {
@@ -266,7 +274,7 @@ export function adminRoutes(app, prisma, route) {
         tax: sum('tax'), discount: sum('discount'),
         creditOutstanding: round(orders.filter((o) => o.paymentMethod === 'credit').reduce((t, o) => t + Number(o.total), 0)),
       },
-      byPayment: group(orders, (o) => o.paymentMethod),
+      byPayment: paymentGroups(orders),
       byType: group(orders, (o) => o.type),
       daily: [...daily.values()].map((d) => ({ ...d, amount: round(d.amount) })),
       topProducts: [...products.values()].map((p) => ({ ...p, amount: round(p.amount) })).sort((a, b) => b.amount - a.amount).slice(0, 10),
@@ -310,7 +318,7 @@ export function adminRoutes(app, prisma, route) {
       const d = daily.get(k); if (d) { d.bills += 1; d.amount += total; }
       if (k === todayKey) { todaySales += total; todayBills += 1; }
       if (k === yesterdayKey) yesterdaySales += total;
-      tally(byPayment, o.paymentMethod, total, 1);
+      for (const p of paymentParts(o)) tally(byPayment, p.method, p.amount, 1);
       for (const l of o.lines) {
         const amount = l.qty * Number(l.unitPrice);
         tally(byCategory, categoryOf.get(l.productId) || 'Other', amount);

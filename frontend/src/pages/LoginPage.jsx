@@ -16,6 +16,7 @@ import PauseCircleOutlineIcon from '@mui/icons-material/PauseCircleOutline';
 import BarChartIcon from '@mui/icons-material/BarChart';
 import { api } from '../api.js';
 import NexoraLogo from '../components/NexoraLogo.jsx';
+import SplashScreen from '../components/SplashScreen.jsx';
 import { t } from '../i18n.js';
 import Preferences from '../components/Preferences.jsx';
 
@@ -103,6 +104,7 @@ export default function LoginPage({ onLogin }) {
 
   return (
     <Box sx={{ position: 'relative', minHeight: '100dvh', display: 'flex', alignItems: 'center', background: (t) => `linear-gradient(135deg, ${darken(t.palette.secondary.main, 0.35)} 0%, ${t.palette.secondary.main} 55%, ${lighten(t.palette.secondary.main, 0.12)} 100%)` }}>
+      {busy && <SplashScreen message={t("Signing in")} />}
       <Box sx={{ position: 'absolute', top: 16, insetInlineEnd: 16, zIndex: 3 }}><Preferences /></Box>
     <Box sx={{ position: 'absolute', top: { xs: 20, md: 28 }, left: { xs: 20, md: 40 } }}>
       <NexoraLogo size={58} subtitle={t("POINT OF SALE")} />

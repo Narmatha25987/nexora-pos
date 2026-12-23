@@ -1,15 +1,21 @@
 import { useEffect, useState } from 'react';
-import { Alert, Box, Button, ButtonBase, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Stack, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, ButtonBase, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import { api } from '../api.js';
-import { cartTotals, money, PAYMENT_METHODS, redemptionPreview } from '../pricing.js';
+import { cartTotals, checkSplit, money, PAYMENT_METHODS, redemptionPreview } from '../pricing.js';
 import { tint } from '../theme.js';
-import { t } from '../i18n.js';
+import { t, payLabel } from '../i18n.js';
+
+const SPLIT = { key: 'split', label: 'Split', color: '#7C3AED' };
 
 export default function PaymentDialog({ total: billTotal, totals, discountPercent, discountAmount, customerId, settings, busy, owing, hasCustomer, onCustomer, onClose, onPay }) {
   const [method, setMethod] = useState('cash');
   const [received, setReceived] = useState('');
   const [reference, setReference] = useState('');
-  const methods = PAYMENT_METHODS.filter((m) => !owing || m.key !== 'credit');
+  const methods = [...PAYMENT_METHODS.filter((m) => !owing || m.key !== 'credit'), SPLIT];
+  // Split payment: the bill is paid in 2 to 5 parts, each by cash, card or wallet.
+  const [parts, setParts] = useState([{ method: 'cash', amount: '', reference: '' }, { method: 'card', amount: '', reference: '' }]);
+  const setPart = (i, patch) => setParts((all) => all.map((p, k) => (k === i ? { ...p, ...patch } : p)));
   const [loyalty, setLoyalty] = useState(null); // { points, program } of the customer on this bill
   const [redeem, setRedeem] = useState('');
   useEffect(() => {
@@ -38,8 +44,18 @@ export default function PaymentDialog({ total: billTotal, totals, discountPercen
   const change = +((Number(received) || 0) - total).toFixed(settings.decimals);
   const quick = [1, 5, 10, 20];
   const needsCustomer = method === 'credit' && !hasCustomer;
-  const ready = !busy && !needsCustomer && !redeemError && (method !== 'cash' || (received !== '' && change >= 0));
-  const submit = (print) => { if (ready) onPay({ method, received: Number(received) || 0, reference, print, redeemPoints: applied?.points || 0 }); };
+  const paidInParts = +parts.reduce((sum, p) => sum + (Number(p.amount) || 0), 0).toFixed(settings.decimals);
+  const leftToPay = +(total - paidInParts).toFixed(settings.decimals);
+  let splitCheck = null; let splitError = '';
+  if (method === 'split') {
+    try { splitCheck = checkSplit(total, parts.map((p) => ({ ...p, amount: Number(p.amount) || 0 })), settings.decimals); } catch (e) { splitError = leftToPay > 0 && paidInParts > 0 ? t("{0} still to pay.", [money(leftToPay, settings)]) : e.message; }
+  }
+  const ready = !busy && !needsCustomer && !redeemError && (method !== 'cash' || (received !== '' && change >= 0)) && (method !== 'split' || Boolean(splitCheck));
+  const submit = (print) => {
+    if (!ready) return;
+    if (method === 'split') onPay({ method, payments: parts.map((p) => ({ method: p.method, amount: Number(p.amount) || 0, reference: p.reference })), print, redeemPoints: applied?.points || 0 });
+    else onPay({ method, received: Number(received) || 0, reference, print, redeemPoints: applied?.points || 0 });
+  };
 
   // F9 = Pay & Print, as on the previous billing screen.
   useEffect(() => {
@@ -99,6 +115,29 @@ export default function PaymentDialog({ total: billTotal, totals, discountPercen
                 {change < 0 ? t("Amount short") : t("Change to return")}: {money(Math.abs(change), settings)}
               </Typography>
             </>
+          )}
+          {method === 'split' && (
+            <Stack spacing={1.5}>
+              {parts.map((p, i) => (
+                <Stack key={i} direction="row" spacing={1} alignItems="flex-start">
+                  <ToggleButtonGroup exclusive size="small" color="primary" value={p.method} onChange={(_, v) => v && setPart(i, { method: v })} sx={{ flexShrink: 0 }}>
+                    {['cash', 'card', 'wallet'].map((k) => <ToggleButton key={k} value={k} sx={{ px: 1.25 }}>{payLabel(k)}</ToggleButton>)}
+                  </ToggleButtonGroup>
+                  <TextField
+                    size="small" type="number" label={t("Amount")} value={p.amount} sx={{ width: 120 }} autoFocus={i === 0}
+                    inputProps={{ min: 0, step: 'any', inputMode: 'decimal' }} onChange={(e) => setPart(i, { amount: e.target.value })}
+                  />
+                  <Chip clickable label={t("Rest")} disabled={leftToPay <= 0 && !(Number(p.amount) > 0)} onClick={() => setPart(i, { amount: String(+((Number(p.amount) || 0) + Math.max(0, leftToPay)).toFixed(settings.decimals)) })} sx={{ mt: 0.5 }} />
+                  {p.method !== 'cash' && <TextField size="small" label={t("Reference")} value={p.reference} inputProps={{ maxLength: 120 }} onChange={(e) => setPart(i, { reference: e.target.value })} sx={{ flex: 1, minWidth: 0 }} />}
+                  <Box flex={p.method === 'cash' ? 1 : 0} />
+                  {parts.length > 2 && <IconButton aria-label={t("Remove")} onClick={() => setParts((all) => all.filter((_, k) => k !== i))}><DeleteOutlineIcon /></IconButton>}
+                </Stack>
+              ))}
+              {parts.length < 5 && <Button size="small" sx={{ alignSelf: 'flex-start' }} onClick={() => setParts((all) => [...all, { method: 'card', amount: '', reference: '' }])}>{t("+ Add part")}</Button>}
+              <Typography variant="h6" fontWeight={700} color={splitCheck ? 'success.main' : 'error.main'}>
+                {splitCheck ? (splitCheck.change > 0 ? `${t("Change to return")}: ${money(splitCheck.change, settings)}` : t("The parts cover the bill.")) : splitError}
+              </Typography>
+            </Stack>
           )}
           {['card', 'wallet'].includes(method) && (
             <TextField

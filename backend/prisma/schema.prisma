@@ -117,6 +117,21 @@ model Order {
   changeAmount     Decimal?  @db.Decimal(12, 3)
   paymentReference String?
   paidAt           DateTime?
+  // Split payment (paymentMethod = split): [{ method, amount, reference }], amounts net of change.
+  paymentSplits    Json?
+  // Who took, billed, discounted, cancelled and refunded the order, and which manager approved.
+  createdById      Int?
+  createdByName    String?
+  paidById         Int?
+  paidByName       String?
+  discountApprovedByName String?
+  cancelReason     String?
+  cancelledByName  String?
+  cancelApprovedByName String?
+  refundedAt       DateTime?
+  refundReason     String?
+  refundedByName   String?
+  refundAmount     Decimal?  @db.Decimal(12, 3)
   outletId        Int?
   outlet          Outlet?     @relation(fields: [outletId], references: [id], onDelete: SetNull)
   customerId      Int?

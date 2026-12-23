@@ -41,3 +41,13 @@ test('totals by method: cancelled and unpaid orders are left out, credit is not 
   assert.equal(t.sales, 10.25);
   assert.equal(t.discounts, 0.5);
 });
+
+test('a split bill adds each part to its own method', () => {
+  const t = totalsByMethod([
+    { paymentMethod: 'split', paymentSplits: [{ method: 'cash', amount: 6 }, { method: 'card', amount: 4 }], total: 10, discount: 0, status: 'COMPLETED' },
+    { paymentMethod: 'cash', total: 2, discount: 0, status: 'COMPLETED' },
+  ]);
+  assert.equal(t.sales, 12);
+  assert.equal(t.cashSales, 8);
+  assert.equal(t.byMethod.card.amount, 4);
+});

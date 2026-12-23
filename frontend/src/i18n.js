@@ -53,7 +53,7 @@ export function t(key, vars) {
 export const locale = () => find(current).locale;
 
 // Payment methods and roles come from the server as codes.
-const PAY = { cash: 'Cash', card: 'Card', wallet: 'Wallet', credit: 'Credit' };
+const PAY = { cash: 'Cash', card: 'Card', wallet: 'Wallet', credit: 'Credit', split: 'Split' };
 export const payLabel = (method) => t(PAY[method] || method);
 export const roleLabel = (role) => t(ROLES.find((r) => r.key === role)?.label || String(role || '').toLowerCase().replace(/_/g, ' '));
 

@@ -1,4 +1,5 @@
 import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
 import { BadRequest, Forbidden } from './errors.js';
 import { audit, loadPermissions, needs, needsAny } from './permissions.js';
 import { cashDifference, expectedCash, parseMoney, totalsByMethod } from '../../shared/cash.js';
@@ -12,7 +13,18 @@ export const businessDayOf = (date = new Date()) => new Intl.DateTimeFormat('en-
 const MAX_PIN_FAILURES = 5;
 const PIN_LOCK_MS = 60_000;
 
-export function shiftRoutes(app, prisma, route) {
+// A manager's approval for a discount, void or refund. A person who may pay cash out is a manager and needs none.
+const APPROVAL_ACTIONS = ['discount', 'void', 'refund'];
+export const approvalChecker = (jwtSecret) => (req, action, token) => {
+  if (req.permissions.has('drawer.payout')) return { id: null, name: null };
+  try {
+    const p = jwt.verify(String(token || ''), jwtSecret);
+    if (p.t === 'approval' && p.action === action && p.uid === req.user.id) return { id: p.aid, name: p.an };
+  } catch { /* falls through */ }
+  throw new Forbidden('Manager approval needed.');
+};
+
+export function shiftRoutes(app, prisma, route, jwtSecret) {
   const pinFailures = new Map(); // user id -> { count, until }
 
   const movementJson = (m) => ({
@@ -23,10 +35,12 @@ export function shiftRoutes(app, prisma, route) {
   // The numbers of one shift, worked out from its orders and drawer movements.
   async function summary(shift) {
     const [orders, moves] = await Promise.all([
-      prisma.order.findMany({ where: { shiftId: shift.id, paymentMethod: { not: null }, status: { not: 'CANCELLED' } } }),
+      prisma.order.findMany({ where: { shiftId: shift.id, paymentMethod: { not: null } } }),
       prisma.cashMovement.findMany({ where: { shiftId: shift.id }, orderBy: { id: 'asc' } }),
     ]);
-    const totals = totalsByMethod(orders);
+    // A refunded bill stays in the shift where the money was taken; the refund shows as a Pay Out in the shift that paid it back.
+    const billed = orders.filter((o) => o.status !== 'CANCELLED' || o.refundedAt).map((o) => (o.refundedAt ? { ...o, status: 'COMPLETED' } : o));
+    const totals = totalsByMethod(billed);
     const payIn = r3(moves.filter((m) => m.type === 'IN').reduce((t, m) => t + num(m.amount), 0));
     const payOut = r3(moves.filter((m) => m.type === 'OUT').reduce((t, m) => t + num(m.amount), 0));
     const expected = expectedCash({ opening: num(shift.openingCash), cashSales: totals.cashSales, payIn, payOut });
@@ -34,7 +48,7 @@ export function shiftRoutes(app, prisma, route) {
       id: shift.id, userName: shift.userName, businessDay: shift.businessDay, status: shift.status, openedAt: shift.openedAt, closedAt: shift.closedAt || null,
       openingCash: num(shift.openingCash), cashSales: totals.cashSales, payIn, payOut, expectedCash: shift.status === 'CLOSED' ? num(shift.expectedCash) : expected,
       countedCash: shift.countedCash == null ? null : num(shift.countedCash), difference: shift.difference == null ? null : num(shift.difference),
-      closeNote: shift.closeNote || '', bills: orders.length, sales: totals.sales, discounts: totals.discounts,
+      closeNote: shift.closeNote || '', bills: billed.length, sales: totals.sales, discounts: totals.discounts,
       byMethod: Object.entries(totals.byMethod).map(([key, v]) => ({ key, bills: v.bills, amount: v.amount })),
       movements: moves.map(movementJson),
     };
@@ -48,11 +62,11 @@ export function shiftRoutes(app, prisma, route) {
   };
 
   // Another person with the pay-out permission types their PIN so a cashier can pay cash out.
-  async function managerFor(req, pin) {
+  async function managerFor(req, pin) { // the manager needs the pay-out permission (see drawer.payout)
     const entry = pinFailures.get(req.user.id);
     if (entry && entry.until > Date.now()) throw new BadRequest(`Too many wrong PINs. Try again in ${Math.ceil((entry.until - Date.now()) / 1000)} seconds.`);
     const code = String(pin || '').trim();
-    if (!/^\d{4,6}$/.test(code)) throw new BadRequest('A manager must enter their PIN (4 to 6 digits) to pay cash out.');
+    if (!/^\d{4,6}$/.test(code)) throw new BadRequest('A manager must enter their PIN (4 to 6 digits).');
     const holders = (await prisma.user.findMany({ where: { isActive: true, pinHash: { not: null } } })).filter((u) => u.id !== req.user.id);
     for (const u of holders) {
       if (!(await loadPermissions(prisma, u.role)).includes('drawer.payout')) continue;
@@ -123,6 +137,51 @@ export function shiftRoutes(app, prisma, route) {
     if (done.count === 0) throw new BadRequest('This shift was already closed.');
     await audit(prisma, req, { action: 'SHIFT_CLOSED', entity: 'Shift', entityId: shift.id, details: { expected, counted, difference } });
     res.json(await summary(await prisma.shift.findUnique({ where: { id: shift.id } })));
+  }));
+
+  // A cashier asks a manager to approve a discount, void or refund: the manager types their PIN, the screen gets a 30-minute token.
+  app.post('/api/approvals', route(async (req, res) => {
+    const action = req.body?.action;
+    if (!APPROVAL_ACTIONS.includes(action)) throw new BadRequest('Unknown approval.');
+    if (req.permissions.has('drawer.payout')) return res.json({ token: null, approvedBy: null });
+    const manager = await managerFor(req, req.body?.pin, 'approve this');
+    await audit(prisma, req, { action: 'APPROVAL_GIVEN', entity: 'User', entityId: manager.id, details: { action, approvedBy: manager.name } });
+    res.json({ token: jwt.sign({ t: 'approval', action, uid: req.user.id, aid: manager.id, an: manager.name }, jwtSecret, { expiresIn: '30m' }), approvedBy: manager.name });
+  }));
+
+  // Refund a billed order: the bill is cancelled with a reason; cash paid back comes out of the drawer of whoever pays it.
+  app.post('/api/orders/:id/refund', needs('orders.void'), route(async (req, res) => {
+    const id = Number(req.params.id) || 0;
+    const reason = String(req.body?.reason || '').trim().slice(0, 200);
+    if (!reason) throw new BadRequest('Write the reason for the refund.');
+    const order = await prisma.order.findUnique({ where: { id } });
+    if (!order || !order.paymentMethod) throw new BadRequest('Only a billed order can be refunded.');
+    if (order.status === 'CANCELLED') throw new BadRequest('This order is already cancelled or refunded.');
+    const approver = approvalChecker(jwtSecret)(req, 'refund', req.body?.approvalToken);
+    const total = num(order.total);
+    const cash = order.paymentMethod === 'cash' ? total : order.paymentMethod === 'split' ? r3((order.paymentSplits || []).filter((p) => p.method === 'cash').reduce((t, p) => t + num(p.amount), 0)) : 0;
+    const mineShift = req.permissions.has('shift.operate') ? await openShiftOf(req.user.id) : null;
+    if (cash > 0 && req.permissions.has('shift.operate')) {
+      if (!mineShift) throw new BadRequest('Open your shift first, so the cash paid back is recorded.');
+      const now = await summary(mineShift);
+      if (cash > now.expectedCash) throw new BadRequest(`There is only ${now.expectedCash.toFixed(3)} in the drawer to pay back ${cash.toFixed(3)}.`);
+    }
+    const updated = await prisma.$transaction(async (tx) => {
+      const done = await tx.order.updateMany({ where: { id, paymentMethod: order.paymentMethod }, data: { status: 'CANCELLED', refundedAt: new Date(), refundReason: reason, refundedByName: req.user.name, refundAmount: total, cancelApprovedByName: approver.name } });
+      if (done.count === 0) throw new BadRequest('This order was just changed on another screen.');
+      if (cash > 0 && mineShift) {
+        await tx.cashMovement.create({ data: { shiftId: mineShift.id, type: 'OUT', amount: cash, reason: `Refund bill #${1000 + id}: ${reason}`.slice(0, 200), userId: req.user.id, userName: req.user.name, approvedById: approver.id, approvedByName: approver.name } });
+      }
+      // Points earned on the bill come back off, points spent on it are given back.
+      const back = (order.pointsRedeemed || 0) - (order.pointsEarned || 0);
+      if (order.customerId && back !== 0) {
+        const c = await tx.customer.update({ where: { id: order.customerId }, data: { loyaltyPoints: { increment: back } } });
+        await tx.loyaltyTransaction.create({ data: { customerId: order.customerId, orderId: id, programId: null, type: 'REFUND', points: back, balanceAfter: c.loyaltyPoints, note: `Refund bill #${1000 + id}` } });
+      }
+      return tx.order.findUnique({ where: { id }, include: { lines: true } });
+    });
+    await audit(prisma, req, { action: 'ORDER_REFUNDED', entity: 'Order', entityId: id, details: { total, cash, reason, approvedBy: approver.name } });
+    res.json({ id, status: updated.status, refundAmount: total, cashBack: cash });
   }));
 
   // A manager sets or changes their own PIN (needs the account password).

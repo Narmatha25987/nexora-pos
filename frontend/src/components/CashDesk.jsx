@@ -11,6 +11,7 @@ import SyncIcon from '@mui/icons-material/Sync';
 import PinIcon from '@mui/icons-material/Pin';
 import { api } from '../api.js';
 import { money } from '../pricing.js';
+import SecretField from './SecretField.jsx';
 import { t } from '../i18n.js';
 
 const post = (url, body) => api(url, { method: 'POST', body: JSON.stringify(body) });
@@ -22,7 +23,7 @@ const Line = ({ label, value, bold }) => (
 );
 
 // What the cashier must do before taking orders: enter the cash in the drawer (0 is allowed).
-export function OpenShiftDialog({ settings, onOpened, onLogout }) {
+export function OpenShiftDialog({ settings, onOpened, onLogout, onSkip }) {
   const [cash, setCash] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -45,6 +46,7 @@ export function OpenShiftDialog({ settings, onOpened, onLogout }) {
           />
         </DialogContent>
         <DialogActions>
+          {onSkip && <Button onClick={onSkip} color="inherit">{t("Use another menu")}</Button>}
           {onLogout && <Button onClick={onLogout}>{t("Log out")}</Button>}
           <Button type="submit" variant="contained" disabled={busy || cash === ''}>{t("Open shift")}</Button>
         </DialogActions>
@@ -167,7 +169,7 @@ export default function CashDesk({ open, onClose, shift, hasPin, reload, setting
             <TextField fullWidth margin="dense" type="number" label={`${t("Amount")} (${settings.currencyCode})`} value={f.amount ?? ''} onChange={set('amount')} inputProps={{ min: 0, step: 'any', inputMode: 'decimal' }} autoFocus />
             <TextField fullWidth margin="dense" label={t("Reason")} value={f.reason ?? ''} onChange={set('reason')} inputProps={{ maxLength: 200 }} />
             {type === 'OUT' && !can('drawer.payout') && (
-              <TextField fullWidth margin="dense" type="password" label={t("Manager PIN")} value={f.pin ?? ''} onChange={set('pin')} inputProps={{ inputMode: 'numeric', maxLength: 6 }} helperText={t("A manager types their PIN to approve a pay out.")} />
+              <SecretField fullWidth margin="dense" label={t("Manager PIN")} value={f.pin ?? ''} onChange={set('pin')} inputProps={{ inputMode: 'numeric', maxLength: 6 }} helperText={t("A manager types their PIN to approve a pay out.")} />
             )}
             {shift?.movements?.filter((x) => x.type !== 'CHECK').length > 0 && (
               <Box mt={1.5}>
@@ -223,8 +225,8 @@ export default function CashDesk({ open, onClose, shift, hasPin, reload, setting
         {screen === 'pin' && (
           <>
             <Typography variant="body2" color="text.secondary" mb={1}>{hasPin ? t("You already have a PIN. Enter a new one to change it.") : t("Choose a PIN of 4 to 6 digits. Cashiers ask you to type it to approve a pay out.")}</Typography>
-            <TextField fullWidth margin="dense" type="password" label={t("New PIN")} value={f.pin ?? ''} onChange={set('pin')} inputProps={{ inputMode: 'numeric', maxLength: 6 }} autoFocus />
-            <TextField fullWidth margin="dense" type="password" label={t("Your password")} value={f.password ?? ''} onChange={set('password')} />
+            <SecretField fullWidth margin="dense" label={t("New PIN")} value={f.pin ?? ''} onChange={set('pin')} inputProps={{ inputMode: 'numeric', maxLength: 6 }} autoFocus />
+            <SecretField fullWidth margin="dense" label={t("Your password")} value={f.password ?? ''} onChange={set('password')} />
           </>
         )}
       </DialogContent>

@@ -52,7 +52,11 @@ const secret = 'x'.repeat(32);
 const server = createApp(prisma, { express, cors, jwtSecret: secret }).listen(0);
 const base = `http://localhost:${server.address().port}`;
 const as = (role) => jwt.sign({ sub: db.users.find((u) => u.role === role).id }, secret);
+// A cashier's discount needs a manager's approval: the tests hand the cashier a token a manager's PIN would have given.
+const approved = (role, url, body) => (role === 'CASHIER' && url === '/api/orders' && body && (body.discountPercent || body.discountPresetId || body.discountAmount) && !body.approvalToken
+  ? { ...body, approvalToken: jwt.sign({ t: 'approval', action: 'discount', uid: db.users.find((u) => u.role === 'CASHIER').id, aid: 1, an: 'Manager' }, secret) } : body);
 const call = async (role, method, url, body) => {
+  body = approved(role, url, body);
   const res = await fetch(base + url, { method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${as(role)}` }, body: body ? JSON.stringify(body) : undefined });
   return { status: res.status, body: await res.json().catch(() => null) };
 };

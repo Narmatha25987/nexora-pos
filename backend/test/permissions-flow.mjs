@@ -60,7 +60,10 @@ const secret = 'x'.repeat(32);
 const server = createApp(prisma, { express, cors, jwtSecret: secret }).listen(0);
 const base = `http://localhost:${server.address().port}`;
 const as = (role) => jwt.sign({ sub: idOf(role) }, secret);
+const approved = (role, url, body) => (role === 'CASHIER' && url === '/api/orders' && body && body.discountPercent && !body.approvalToken
+  ? { ...body, approvalToken: jwt.sign({ t: 'approval', action: 'discount', uid: idOf('CASHIER'), aid: 1, an: 'Manager' }, secret) } : body);
 const call = async (role, method, url, body) => {
+  body = approved(role, url, body);
   const r = await fetch(base + url, { method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${as(role)}` }, body: body ? JSON.stringify(body) : undefined });
   return { status: r.status, body: await r.json() };
 };

@@ -19,10 +19,11 @@
     "test:payroll": "node test/payroll-flow.mjs",
     "test:discounts": "node test/discounts-flow.mjs",
     "test:shifts": "node test/shifts-flow.mjs",
+    "test:pos": "node test/pos-controls-flow.mjs",
     "test:purchase": "node test/purchase-flow.mjs",
     "test:inventory": "node test/inventory-flow.mjs",
     "test:phase2": "node test/phase2-rules.mjs && node test/phase2-flow.mjs",
-    "test": "node --test ../shared/*.test.js && node test/phase2-rules.mjs && node test/phase2-flow.mjs && node test/inventory-flow.mjs && node test/purchase-flow.mjs && node test/kitchen-flow.mjs && node test/payroll-flow.mjs && node test/discounts-flow.mjs && node test/shifts-flow.mjs && node test/offers-flow.mjs && node test/permissions-flow.mjs"
+    "test": "node --test ../shared/*.test.js && node test/phase2-rules.mjs && node test/phase2-flow.mjs && node test/inventory-flow.mjs && node test/purchase-flow.mjs && node test/kitchen-flow.mjs && node test/payroll-flow.mjs && node test/discounts-flow.mjs && node test/shifts-flow.mjs && node test/pos-controls-flow.mjs && node test/offers-flow.mjs && node test/permissions-flow.mjs"
   },
   "dependencies": {
     "@prisma/client": "5.22.0",

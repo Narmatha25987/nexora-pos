@@ -9,6 +9,7 @@ import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import { api } from '../api.js';
 import { DAY_CODES, dayKey, isLive, money } from '../pricing.js';
 import { t, locale } from '../i18n.js';
+import { useAsk } from '../components/useDialogs.jsx';
 
 const DAY_LABEL = { SUN: 'Sun', MON: 'Mon', TUE: 'Tue', WED: 'Wed', THU: 'Thu', FRI: 'Fri', SAT: 'Sat' };
 const shortDate = (key) => new Date(`${key}T00:00:00`).toLocaleDateString(locale(), { day: '2-digit', month: 'short', year: 'numeric' });
@@ -41,6 +42,7 @@ function status(p, now) {
 export default function PromotionsPage({ can = () => true }) {
   const canEdit = can('promotions.edit');
   const canDelete = can('promotions.delete');
+  const [ask, askNode] = useAsk();
   const [rows, setRows] = useState([]);
   const [options, setOptions] = useState({ products: [], categories: [], types: {} });
   const [settings, setSettings] = useState({ currencyCode: 'OMR', decimals: 3 });
@@ -106,7 +108,7 @@ export default function PromotionsPage({ can = () => true }) {
   };
 
   const remove = async (row) => {
-    if (!window.confirm(t("Delete \"{0}\"?", [row.title]))) return;
+    if (!(await ask({ title: t("Delete \"{0}\"?", [row.title]), confirmLabel: t("Delete"), danger: true }))) return;
     try {
       const result = await api(`/api/promotions/${row.id}`, { method: 'DELETE' });
       setInfo(result.message || '');
@@ -137,6 +139,7 @@ export default function PromotionsPage({ can = () => true }) {
 
   return (
     <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 2, p: { xs: 2, md: 3 } }}>
+      {askNode}
       <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" rowGap={1}>
         <Box flex={1} minWidth={200}>
           <Typography variant="h5" color="secondary">{t("Promotions")}</Typography>

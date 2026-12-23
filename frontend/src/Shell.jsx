@@ -10,6 +10,7 @@ import App from './App.jsx';
 import Breadcrumb from './components/Breadcrumb.jsx';
 import ModuleLanding from './components/ModuleLanding.jsx';
 import NexoraLogo from './components/NexoraLogo.jsx';
+import SplashScreen from './components/SplashScreen.jsx';
 import TopBar from './components/TopBar.jsx';
 import CategoriesPage from './pages/CategoriesPage.jsx';
 import CustomersPage from './pages/CustomersPage.jsx';
@@ -110,14 +111,12 @@ export default function Shell({ user, onLogout }) {
   // Everyone except admin opens in full screen; Esc (handled by the browser) comes out, Space goes back in.
   useEffect(() => {
     if (isAdmin(user)) return undefined;
-    const stop = () => {
-      window.removeEventListener('click', enter, true);
-      window.removeEventListener('keydown', enter, true);
-    };
+    // Full screen is no longer requested from a mouse click: the screen resize in the middle of a click
+    // made menu clicks get lost in Chrome and Edge. It is requested from a key press only.
+    const stop = () => window.removeEventListener('keydown', enter, true);
     function enter(e) {
-      if (e?.key === 'Escape') return;
+      if (e?.key === 'Escape' || e?.code === 'Space') return;
       if (document.fullscreenElement) { stop(); return; }
-      // Once it has worked, stop listening so that Esc is not undone by the next click.
       document.documentElement.requestFullscreen?.()?.then(stop, () => {});
     }
     // Space goes back to full screen, except while typing or inside a dialog.
@@ -128,10 +127,7 @@ export default function Shell({ user, onLogout }) {
       document.documentElement.requestFullscreen?.()?.catch((err) => console.warn('Full screen refused:', err.message));
     };
     window.addEventListener('keydown', onSpace, true);
-    // Works straight after the Log in click. After a page reload the browser waits for the first click or key.
-    window.addEventListener('click', enter, true);
     window.addEventListener('keydown', enter, true);
-    enter();
     return () => {
       stop();
       window.removeEventListener('keydown', onSpace, true);
@@ -152,11 +148,10 @@ export default function Shell({ user, onLogout }) {
   // Permissions arrive with /api/auth/me right after the app starts (older saved logins do not have them yet).
   if (!user.permissions) {
     return (
-      <Stack alignItems="center" justifyContent="center" spacing={2} sx={{ height: '100dvh' }}>
-        <CircularProgress aria-label={t("Loading your permissions")} />
-        <Typography color="text.secondary">{t("Loading your permissions…")}</Typography>
-        <Button onClick={logout}>{t("Log out")}</Button>
-      </Stack>
+      <>
+        <SplashScreen message={t("Loading your permissions…")} />
+        <Button onClick={logout} sx={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 4001 }}>{t("Log out")}</Button>
+      </>
     );
   }
   if (groups.length === 0 || !route) {
@@ -208,13 +203,12 @@ export default function Shell({ user, onLogout }) {
               <li key={g.id}>
                   <ButtonBase
                     aria-label={t(g.label)} aria-current={selected ? 'true' : undefined} onClick={() => { setTip(null); go(g.group.key, g.page); }}
-                    onPointerEnter={(e) => showTip(e, g)} onPointerDown={(e) => e.pointerType === 'touch' && showTip(e, g)} onPointerMove={(e) => !tip && showTip(e, g)} onFocus={(e) => showTip(e, g)} onPointerLeave={hideTip} onBlur={() => setTip(null)}
-                    title={open ? undefined : t(g.label)}
+                    onPointerEnter={(e) => showTip(e, g)} onPointerDown={(e) => e.pointerType === 'touch' && showTip(e, g)} onPointerLeave={hideTip} onBlur={() => setTip(null)}
                     sx={{
                       width: '100%', minHeight: 46, py: 0.75, px: open ? 1.5 : 0, gap: 1.5, justifyContent: open ? 'flex-start' : 'center', textAlign: 'left', borderRadius: 2,
-                      color: selected ? '#fff' : ink, bgcolor: selected ? 'primary.main' : 'transparent', transition: 'transform .15s',
+                      color: selected ? '#fff' : ink, bgcolor: selected ? 'primary.main' : 'transparent',
                       ...(selected ? { backgroundImage: (t) => `linear-gradient(135deg, ${t.palette.primary.light}, ${t.palette.primary.main})`, boxShadow: (t) => `0 8px 18px -8px ${t.palette.primary.main}` } : {}),
-                      '&:hover': { bgcolor: selected ? 'primary.main' : hover, transform: 'translateX(2px)' },
+                      '&:hover': { bgcolor: selected ? 'primary.main' : hover },
                     }}
                   >
                     <Icon />

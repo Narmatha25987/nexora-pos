@@ -23,8 +23,13 @@ export function totalsByMethod(orders) {
   let sales = 0; let discounts = 0;
   for (const o of orders) {
     if (!o.paymentMethod || o.status === 'CANCELLED') continue;
-    const row = (byMethod[o.paymentMethod] ||= { bills: 0, amount: 0 });
-    row.bills += 1; row.amount = r3(row.amount + Number(o.total));
+    // A split bill adds each part to its own method; the bill itself is counted once in the sales.
+    const parts = o.paymentMethod === "split" && Array.isArray(o.paymentSplits) && o.paymentSplits.length
+      ? o.paymentSplits : [{ method: o.paymentMethod, amount: Number(o.total) }];
+    for (const p of parts) {
+      const row = (byMethod[p.method] ||= { bills: 0, amount: 0 });
+      row.bills += 1; row.amount = r3(row.amount + Number(p.amount));
+    }
     sales = r3(sales + Number(o.total)); discounts = r3(discounts + Number(o.discount || 0) + Number(o.promoDiscount || 0));
   }
   return { byMethod, sales, discounts, cashSales: byMethod.cash?.amount || 0 };

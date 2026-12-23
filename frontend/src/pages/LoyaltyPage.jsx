@@ -12,6 +12,7 @@ import { api } from '../api.js';
 import { can } from '../auth.js';
 import { money, pointsEarned } from '../pricing.js';
 import { t, locale } from '../i18n.js';
+import { useAsk } from '../components/useDialogs.jsx';
 
 const when = (d) => new Date(d).toLocaleString(locale(), { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const TYPE_LABEL = { EARN: 'Earned', REDEEM: 'Redeemed', WELCOME: 'Welcome points', ADJUST: 'Adjustment' };
@@ -41,6 +42,7 @@ const earnText = (p, settings) => {
 export default function LoyaltyPage({ user, can: allowed = () => true }) {
   const canEdit = allowed('loyalty.edit');
   const canDelete = allowed('loyalty.delete');
+  const [ask, askNode] = useAsk();
   const admin = can(user, 'loyalty.adjust');
   const [tab, setTab] = useState('programs');
   const [programs, setPrograms] = useState([]);
@@ -76,7 +78,7 @@ export default function LoyaltyPage({ user, can: allowed = () => true }) {
   };
 
   const remove = async (row) => {
-    if (!window.confirm(t("Delete \"{0}\"?", [row.name]))) return;
+    if (!(await ask({ title: t("Delete \"{0}\"?", [row.name]), confirmLabel: t("Delete"), danger: true }))) return;
     try {
       const result = await api(`/api/loyalty/programs/${row.id}`, { method: 'DELETE' });
       setInfo(result.message || '');

@@ -12,7 +12,7 @@ const FILTERS = {
   Finished: (o) => !OPEN_STATUSES.includes(o.status),
 };
 
-export default function OrdersView({ orders, settings, filter, onFilter, onStatus, onPrint, onResume, onPay, onBill, can = () => true }) {
+export default function OrdersView({ orders, settings, filter, onFilter, onStatus, onRefund, onPrint, onResume, onPay, onBill, can = () => true }) {
   const shown = orders.filter(FILTERS[filter]);
   return (
     <>
@@ -43,18 +43,28 @@ export default function OrdersView({ orders, settings, filter, onFilter, onStatu
           ))}
           {o.note && <Typography variant="body2" mt={1}>{t("Note:")} {o.note}</Typography>}
           <Typography variant="body2" mt={1} fontWeight={700}>{money(o.totals.total, settings)}{o.payment ? ` · ${o.payment.method === 'credit' ? t("Credit (owed)") : t("Paid by {0}", [payLabel(o.payment.method).toUpperCase()])}` : ''}</Typography>
+          {o.payment?.splits && <Typography variant="caption" color="text.secondary">{o.payment.splits.map((p) => `${payLabel(p.method)} ${money(p.amount, settings)}`).join(' + ')}</Typography>}
+          {(o.createdByName || o.paidByName) && (
+            <Typography variant="caption" color="text.secondary" display="block">
+              {o.createdByName ? t("Taken by {0}", [o.createdByName]) : ''}{o.paidByName ? ` · ${t("Billed by {0}", [o.paidByName])}` : ''}{o.discountApprovedBy ? ` · ${t("Discount approved by {0}", [o.discountApprovedBy])}` : ''}
+            </Typography>
+          )}
+          {o.status === 'CANCELLED' && (o.refundReason || o.cancelReason) && (
+            <Typography variant="caption" color="error" display="block">{o.refundedAt ? t("Refunded: {0}", [o.refundReason]) : t("Cancelled: {0}", [o.cancelReason])}{(o.refundedByName || o.cancelledByName) ? ` (${o.refundedByName || o.cancelledByName})` : ''}</Typography>
+          )}
           <Stack direction="row" spacing={1} mt={1} flexWrap="wrap" useFlexGap>
             {NEXT_STATUS[o.status] && can('orders.status') && <Button variant="contained" onClick={() => onStatus(o, NEXT_STATUS[o.status])}>{t(ACTION[o.status])}</Button>}
             {o.status === 'HELD' ? (
               <>
                 {can('orders.create') && <Button variant="contained" onClick={() => onResume(o)}>{t("Resume")}</Button>}
-                {can('orders.void') && <Button color="error" onClick={() => window.confirm(t("Cancel held order #{0}?", [o.number])) && onStatus(o, 'CANCELLED')}>{t("Cancel")}</Button>}
+                {can('orders.void') && <Button color="error" onClick={() => onStatus(o, 'CANCELLED')}>{t("Cancel")}</Button>}
               </>
             ) : (
               <>
                 <Button variant="outlined" color="secondary" onClick={() => onPrint(o)}>{t("Print KOT")}</Button>
                 {amountOwed(o) && can('orders.pay') && <Button variant="contained" color="secondary" onClick={() => onPay(o)}>{o.payment ? t("Settle") : t("Pay")}</Button>}
-                {o.payment && <Button variant="outlined" color="secondary" onClick={() => onBill(o)}>{t("Print bill")}</Button>}
+                {o.payment && o.status !== 'CANCELLED' && <Button variant="outlined" color="secondary" onClick={() => onBill(o)}>{t("Print bill")}</Button>}
+                {o.payment && o.status !== 'CANCELLED' && can('orders.void') && onRefund && <Button color="error" onClick={() => onRefund(o)}>{t("Refund")}</Button>}
               </>
             )}
           </Stack>

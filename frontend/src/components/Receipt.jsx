@@ -11,7 +11,7 @@ export default function Receipt({ order, settings }) {
     <div id="ticket">
       <h2>{settings.shopName}</h2>
       <p>{t("Bill #")}{order.number} · {new Date(payment.paidAt).toLocaleString(locale())}<br />
-        {order.type === 'TAKEAWAY' ? t("Takeaway") : t("Table {0}", [order.tableNo])}{order.customerName ? ` · ${order.customerName}` : ''}</p>
+        {order.type === 'TAKEAWAY' ? t("Takeaway") : t("Table {0}", [order.tableNo])}{order.customerName ? ` · ${order.customerName}` : ''}{order.paidByName ? <><br />{t("Cashier: {0}", [order.paidByName])}</> : null}</p>
       <table style={{ width: '100%' }}>
         <tbody>
           {order.lines.map((l) => (
@@ -31,9 +31,12 @@ export default function Receipt({ order, settings }) {
           {totals.pointsDiscount > 0 && row(t("Points used ({0})", [order.pointsRedeemed]), `- ${money(totals.pointsDiscount, settings)}`)}
           {row(`${settings.taxName} (${settings.taxPercent}%)`, money(totals.tax, settings))}
           {row(<b>{t("Total")}</b>, <b>{money(totals.total, settings)}</b>)}
-          {row(t('Payment'), payment.method === 'credit' ? t('CREDIT (owed)') : payLabel(payment.method).toUpperCase())}
-          {payment.method === 'cash' && row(t('Received'), money(payment.received, settings))}
-          {payment.method === 'cash' && row(t('Change'), money(payment.change, settings))}
+          {payment.method === 'split'
+            ? (payment.splits || []).map((p, i) => row(`${t('Payment')}: ${payLabel(p.method).toUpperCase()}`, money(p.amount, settings)))
+            : row(t('Payment'), payment.method === 'credit' ? t('CREDIT (owed)') : payLabel(payment.method).toUpperCase())}
+          {['cash', 'split'].includes(payment.method) && payment.change > 0 && row(t('Received'), money(payment.received, settings))}
+          {payment.method === 'cash' && payment.change <= 0 && row(t('Received'), money(payment.received, settings))}
+          {['cash', 'split'].includes(payment.method) && row(t('Change'), money(payment.change, settings))}
           {payment.reference && row(t('Reference'), payment.reference)}
         </tbody>
       </table>

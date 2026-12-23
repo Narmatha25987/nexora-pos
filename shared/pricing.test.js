@@ -61,3 +61,17 @@ test('a fixed amount discount comes off before tax and never goes below zero', (
   assert.equal(cartTotals([{ unitPrice: 2, qty: 2 }], 10, 5, 3, { amount: 1 }).discount, 0.4, 'a percentage wins if both are given');
   assert.equal(cartTotals([{ unitPrice: 2, qty: 2 }], 0, 5, 3, { amount: 1, promo: 3.5 }).discount, 0.5, 'only what is left after offers');
 });
+
+test('split payment', async () => {
+  const { checkSplit } = await import('./pricing.js');
+  const ok = checkSplit(10, [{ method: 'cash', amount: 6 }, { method: 'card', amount: 4, reference: 'X1' }], 3);
+  assert.deepEqual(ok, { parts: [{ method: 'cash', amount: 6, reference: '' }, { method: 'card', amount: 4, reference: 'X1' }], received: 10, change: 0 });
+  // Cash can be more than its share: the change comes out of the cash part.
+  const change = checkSplit(10, [{ method: 'cash', amount: 7 }, { method: 'card', amount: 4 }], 3);
+  assert.equal(change.change, 1);
+  assert.deepEqual(change.parts.map((p) => [p.method, p.amount]), [['cash', 6], ['card', 4]]);
+  assert.throws(() => checkSplit(10, [{ method: 'cash', amount: 5 }, { method: 'card', amount: 4 }], 3)); // short
+  assert.throws(() => checkSplit(10, [{ method: 'card', amount: 6 }, { method: 'wallet', amount: 5 }], 3)); // card over
+  assert.throws(() => checkSplit(10, [{ method: 'credit', amount: 5 }, { method: 'cash', amount: 5 }], 3));
+  assert.throws(() => checkSplit(10, [{ method: 'cash', amount: 10 }], 3)); // one part is not a split
+});

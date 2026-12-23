@@ -1,4 +1,4 @@
-import { canMove, cartTotals, checkPayment, customize } from '../../shared/pricing.js';
+import { canMove, cartTotals, checkPayment, checkSplit, customize } from '../../shared/pricing.js';
 import { adminRoutes } from './admin.js';
 import { peopleRoutes } from './people.js';
 import { authRoutes } from './auth.js';
@@ -11,7 +11,8 @@ import { purchaseRoutes } from './purchase.js';
 import { kitchenRoutes } from './kitchen.js';
 import { payrollRoutes } from './payroll.js';
 import { discountRoutes } from './discounts.js';
-import { shiftForPayment, shiftRoutes } from './shifts.js';
+import { consumeForOrder } from './stockSale.js';
+import { approvalChecker, shiftForPayment, shiftRoutes } from './shifts.js';
 import { offerRoutes, postLoyalty, programJson, quoteOffers, redemptionPreview } from './offers.js';
 
 
@@ -25,10 +26,12 @@ const withRecipe = { recipe: { orderBy: { sortOrder: 'asc' }, include: { ingredi
 const orderJson = (o) => ({
   id: o.id, number: 1000 + o.id, type: o.type, tableNo: o.tableNo, status: o.status, note: o.note,
   customerId: o.customerId ?? null, customerName: o.customerName || '',
+  createdByName: o.createdByName || '', paidByName: o.paidByName || '', discountApprovedBy: o.discountApprovedByName || '',
+  cancelReason: o.cancelReason || '', cancelledByName: o.cancelledByName || '', refundedAt: o.refundedAt || null, refundReason: o.refundReason || '', refundedByName: o.refundedByName || '',
   createdAt: o.createdAt, discountPercent: Number(o.discountPercent), discountPresetId: o.discountPresetId ?? null, discountAmount: Number(o.discountAmount || 0), discountReason: o.discountReason || '',
   payment: o.paymentMethod ? {
     method: o.paymentMethod, received: Number(o.receivedAmount), change: Number(o.changeAmount),
-    reference: o.paymentReference || '', paidAt: o.paidAt,
+    reference: o.paymentReference || '', paidAt: o.paidAt, splits: Array.isArray(o.paymentSplits) ? o.paymentSplits : null,
   } : null,
   totals: {
     subtotal: Number(o.subtotal), discount: Number(o.discount), tax: Number(o.tax), total: Number(o.total),
@@ -47,6 +50,7 @@ export function createApp(prisma, { express, cors, jwtSecret }) {
   app.use(cors({ origin: /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/ }));
   app.use(express.json());
   const route = (fn) => (req, res, next) => fn(req, res, next).catch(next);
+  const approval = approvalChecker(jwtSecret);
   authRoutes(app, prisma, route, jwtSecret);
   // Page and action permissions (shared/permissions.js). Reading the master lists stays open to every logged-in user because
   // the POS and several screens use them for pick lists; changing them needs the permission.
@@ -97,7 +101,7 @@ export function createApp(prisma, { express, cors, jwtSecret }) {
 
   // Prices are always recalculated here: the screen's amounts are never trusted.
   app.post('/api/orders', needs('orders.create'), route(async (req, res) => {
-    const { lines, type, tableNo, note, discountPercent = 0, discountPresetId, discountAmount = 0, customerId, hold, heldId, amendId, couponCode } = req.body || {};
+    const { lines, type, tableNo, note, discountPercent = 0, discountPresetId, discountAmount = 0, customerId, hold, heldId, amendId, couponCode, approvalToken } = req.body || {};
     if (amendId && (hold || heldId)) throw new BadRequest('A sent order cannot be put on hold.');
     const orderType = type === 'TAKEAWAY' ? 'TAKEAWAY' : 'DINE_IN';
     const table = orderType === 'DINE_IN' ? String(tableNo || '').slice(0, 20) : '';
@@ -143,15 +147,18 @@ export function createApp(prisma, { express, cors, jwtSecret }) {
     // A fixed amount is used only when no percentage or preset is chosen.
     const amountOff = pct > 0 ? 0 : Math.round(Math.min(1_000_000, Math.max(0, Number(discountAmount) || 0)) * 1000) / 1000;
     if ((pct > 0 || amountOff > 0) && !req.permissions.has('orders.discount')) throw new Forbidden('You do not have permission to give a discount.');
+    // A manager's PIN approves a discount given by a cashier (a manager needs none).
+    const discountApprover = pct > 0 || amountOff > 0 ? approval(req, 'discount', approvalToken) : { name: null };
     const { subtotal, discount, tax, total } = cartTotals(rows, pct, taxPercent, decimals, { promo: offers.promoDiscount, amount: amountOff });
     const customer = customerId ? await prisma.customer.findUnique({ where: { id: Number(customerId) || 0 } }) : null;
     if (customerId && !customer) throw new BadRequest('That customer no longer exists.');
     const data = {
       type: orderType, tableNo: table || null, status: hold ? 'HELD' : 'NEW',
-      note: String(note || '').slice(0, 300) || null, discountPercent: pct, discountPresetId: preset && pct > 0 ? preset.id : null, discountReason: preset && pct > 0 ? preset.name : null, discountAmount: amountOff, subtotal, discount, tax, total,
+      note: String(note || '').slice(0, 300) || null, discountPercent: pct, discountPresetId: preset && pct > 0 ? preset.id : null, discountReason: preset && pct > 0 ? preset.name : null, discountAmount: amountOff, discountApprovedByName: discountApprover.name, subtotal, discount, tax, total,
       promoDiscount: offers.promoDiscount, promoDetails: offers.applied, couponCode: String(couponCode || '').trim().toUpperCase().slice(0, 30) || null,
       customerId: customer?.id ?? null, customerName: customer?.name ?? null,
     };
+    const who = { createdById: req.user.id, createdByName: req.user.name };
     const outletId = req.user.outletId ?? (await prisma.outlet.findFirst({ where: { isMain: true }, select: { id: true } }))?.id ?? null;
 
     let order;
@@ -167,7 +174,7 @@ export function createApp(prisma, { express, cors, jwtSecret }) {
         return tx.order.findUnique({ where: { id }, include: { lines: true } });
       });
     } else {
-      order = await prisma.order.create({ data: { ...data, outletId, lines: { create: rows } }, include: { lines: true } });
+      order = await prisma.order.create({ data: { ...data, ...who, outletId, lines: { create: rows } }, include: { lines: true } });
     }
     res.status(201).json(orderJson(order));
   }));
@@ -205,16 +212,24 @@ export function createApp(prisma, { express, cors, jwtSecret }) {
     if (!order) throw new BadRequest('Order not found.');
     if (!canMove(order.status, to)) throw new BadRequest('This order cannot move to that status.');
     if (to === 'CANCELLED' && !req.permissions.has('orders.void')) throw new Forbidden('You do not have permission to void orders.');
-    if (to === 'CANCELLED' && order.paymentMethod) throw new BadRequest('A billed order cannot be cancelled.');
-    const updated = await prisma.order.update({ where: { id }, data: { status: to }, include: { lines: true } });
+    if (to === 'CANCELLED' && order.paymentMethod) throw new BadRequest('A billed order cannot be cancelled. Use Refund instead.');
+    const data = { status: to };
+    if (to === 'CANCELLED') {
+      const reason = String(req.body?.reason || '').trim().slice(0, 200);
+      if (!reason) throw new BadRequest('Write the reason for cancelling this order.');
+      // A held order was never sent to the kitchen, so cancelling it needs no approval.
+      const approver = order.status === 'HELD' ? { name: null } : approval(req, 'void', req.body?.approvalToken);
+      Object.assign(data, { cancelReason: reason, cancelledByName: req.user.name, cancelApprovedByName: approver.name });
+    }
+    const updated = await prisma.order.update({ where: { id }, data, include: { lines: true } });
     res.json(orderJson(updated));
   }));
 
   app.post('/api/orders/:id/payment', needs('orders.pay'), route(async (req, res) => {
     const id = Number(req.params.id) || 0;
-    const { method, received, reference, customerId, redeemPoints } = req.body || {};
+    const { method, received, reference, customerId, redeemPoints, payments } = req.body || {};
     const shift = await shiftForPayment(prisma, req);
-    const order = await prisma.order.findUnique({ where: { id } });
+    const order = await prisma.order.findUnique({ where: { id }, include: { lines: true } });
     if (!order || ['HELD', 'CANCELLED'].includes(order.status)) throw new BadRequest('This order cannot be billed.');
     if (order.paymentMethod && (order.paymentMethod !== 'credit' || method === 'credit')) throw new BadRequest('This order is already billed.');
     const { decimals, taxPercent } = await settings();
@@ -241,15 +256,21 @@ export function createApp(prisma, { express, cors, jwtSecret }) {
       }
     }
 
-    let amounts;
+    let amounts; let splits = null;
     try {
-      amounts = checkPayment(total, method, received, decimals);
+      if (method === 'split') {
+        const r = checkSplit(total, payments, decimals);
+        amounts = { received: r.received, change: r.change }; splits = r.parts;
+      } else {
+        amounts = checkPayment(total, method, received, decimals);
+      }
     } catch (error) {
       throw new BadRequest(error.message);
     }
     const data = {
       paymentMethod: method, receivedAmount: amounts.received, changeAmount: amounts.change,
-      paymentReference: String(reference || '').trim().slice(0, 120) || null, paidAt: new Date(), shiftId: shift?.id ?? null,
+      paymentReference: (splits ? splits.map((p) => p.reference).filter(Boolean).join(', ') : String(reference || '').trim()).slice(0, 120) || null,
+      ...(splits ? { paymentSplits: splits } : {}), paidAt: new Date(), shiftId: shift?.id ?? null, paidById: req.user.id, paidByName: req.user.name,
     };
     if (spend.points > 0) Object.assign(data, { total, tax: spend.tax, pointsRedeemed: spend.points, pointsDiscount: spend.amount });
     if (method === 'credit' && !order.customerId) {
@@ -263,6 +284,8 @@ export function createApp(prisma, { express, cors, jwtSecret }) {
       const done = await tx.order.updateMany({ where: { id, paymentMethod: order.paymentMethod ?? null }, data });
       if (done.count === 0) throw new BadRequest('This order was just billed on another screen.');
       if (!order.paymentMethod) {
+        // The ingredients of the sold items leave stock when the bill is first paid or put on credit.
+        await consumeForOrder(tx, order, req.user);
         for (const promo of Array.isArray(order.promoDetails) ? order.promoDetails : []) {
           await tx.promotion.updateMany({ where: { id: promo.id }, data: { usageCount: { increment: 1 } } });
         }
@@ -283,7 +306,7 @@ export function createApp(prisma, { express, cors, jwtSecret }) {
   kitchenRoutes(app, prisma, route);
   payrollRoutes(app, prisma, route);
   discountRoutes(app, prisma, route);
-  shiftRoutes(app, prisma, route);
+  shiftRoutes(app, prisma, route, jwtSecret);
   adminRoutes(app, prisma, route);
   peopleRoutes(app, prisma, route);
   offerRoutes(app, prisma, route);

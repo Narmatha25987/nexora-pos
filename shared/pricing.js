@@ -89,3 +89,32 @@ export function checkPayment(total, method, received, decimals) {
   if (!(Number(received) >= 0) || short > 0) throw new Error('Received amount cannot be less than the total.');
   return { received: Number(received), change: fromMinor(-short, decimals) };
 }
+
+/**
+ * Split payment: parts = [{ method, amount, reference }] with cash, card or wallet (never credit).
+ * The parts must cover the bill. Only cash can be more than the bill, and the change comes back out of the cash part.
+ * Returns the parts as money that really stays (cash net of change), plus what was received and the change.
+ */
+export function checkSplit(total, parts, decimals) {
+  if (!Array.isArray(parts) || parts.length < 2 || parts.length > 5) throw new Error('A split payment needs 2 to 5 parts.');
+  let paid = 0;
+  const clean = parts.map((p) => {
+    if (!['cash', 'card', 'wallet'].includes(p?.method)) throw new Error('A split payment can use cash, card or wallet only.');
+    const minor = toMinor(p.amount, decimals);
+    if (!Number.isFinite(minor) || minor <= 0) throw new Error('Every part needs an amount more than 0.');
+    paid += minor;
+    return { method: p.method, minor, reference: String(p.reference || '').trim().slice(0, 120) };
+  });
+  const due = toMinor(total, decimals);
+  if (paid < due) throw new Error('The parts do not cover the bill yet.');
+  const change = paid - due;
+  const cashMinor = clean.filter((p) => p.method === 'cash').reduce((t, p) => t + p.minor, 0);
+  if (change > cashMinor) throw new Error('Only cash can be more than the bill.');
+  let giveBack = change; // taken off the cash parts
+  const net = clean.map((p) => {
+    let minor = p.minor;
+    if (p.method === 'cash' && giveBack > 0) { const cut = Math.min(giveBack, minor); minor -= cut; giveBack -= cut; }
+    return { method: p.method, amount: fromMinor(minor, decimals), reference: p.reference };
+  }).filter((p) => p.amount > 0);
+  return { parts: net, received: fromMinor(paid, decimals), change: fromMinor(change, decimals) };
+}
