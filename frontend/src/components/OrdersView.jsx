@@ -2,6 +2,7 @@ import { Box, Button, Chip, Paper, Stack, Typography } from '@mui/material';
 import { OPEN_STATUSES } from './TableGrid.jsx';
 import { amountOwed, describeChange, money, NEXT_STATUS, STATUS_LABEL } from '../pricing.js';
 import { t, payLabel } from '../i18n.js';
+import OrderProgress from './OrderProgress.jsx';
 
 const ACTION = { NEW: 'Start preparing', IN_PREPARATION: 'Mark ready', READY: 'Complete' };
 
@@ -32,6 +33,7 @@ export default function OrdersView({ orders, settings, filter, onFilter, onStatu
             <Typography fontWeight={700}>#{o.number} · {o.type === 'TAKEAWAY' ? t("Takeaway") : t("Table {0}", [o.tableNo || '-'])}{o.customerName ? ` · ${o.customerName}` : ''}</Typography>
             <Chip size="small" color={o.status === 'CANCELLED' ? 'error' : o.status === 'COMPLETED' ? 'default' : 'primary'} label={t(STATUS_LABEL[o.status])} />
           </Stack>
+          <OrderProgress status={o.status} />
           {o.lines.map((l) => (
             <Box key={l.id} mt={1}>
               <Typography fontWeight={700}>{l.name} × {l.qty}</Typography>

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Avatar, Badge, Box, Button, ButtonBase, Divider, IconButton, ListItemIcon, Menu, MenuItem, Popover, Stack, Tooltip, Typography } from '@mui/material';
+import { Avatar, Badge, Box, Button, ButtonBase, Dialog, DialogActions, DialogContent, DialogTitle, Divider, IconButton, ListItemIcon, Menu, MenuItem, Popover, Stack, Tooltip, Typography } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import CalendarMonthOutlinedIcon from '@mui/icons-material/CalendarMonthOutlined';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
+import CloseIcon from '@mui/icons-material/Close';
 import DoneAllIcon from '@mui/icons-material/DoneAll';
 import LogoutIcon from '@mui/icons-material/Logout';
 import NotificationsNoneIcon from '@mui/icons-material/NotificationsNone';
@@ -17,7 +18,9 @@ import { api } from '../api.js';
 import Breadcrumb from './Breadcrumb.jsx';
 import Preferences from './Preferences.jsx';
 import ProfileDialog from './ProfileDialog.jsx';
+import OrderProgress from './OrderProgress.jsx';
 import { t, locale, roleLabel } from '../i18n.js';
+import { describeChange, STATUS_LABEL } from '../pricing.js';
 
 const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
@@ -88,13 +91,13 @@ function useAlerts(canSee) {
   }, [canSee]);
   return useMemo(() => {
     const open = orders.filter((o) => !['CANCELLED'].includes(o.status));
-    const count = (fn) => open.filter(fn).length;
+    const pick = (fn) => open.filter(fn);
     const items = [
-      { key: 'new', icon: <SoupKitchenOutlinedIcon />, tone: '#F5A623', n: count((o) => o.status === 'NEW'), text: (n) => (n === 1 ? t("1 new order is waiting for the kitchen") : t("{0} new orders are waiting for the kitchen", [n])) },
-      { key: 'ready', icon: <RoomServiceOutlinedIcon />, tone: '#22A06B', n: count((o) => o.status === 'READY'), text: (n) => (n === 1 ? t("1 order is ready to serve") : t("{0} orders are ready to serve", [n])) },
-      { key: 'unpaid', icon: <ReceiptLongIcon />, tone: '#E5484D', n: count((o) => !o.payment && !['HELD', 'COMPLETED'].includes(o.status) && o.status !== 'CANCELLED'), text: (n) => (n === 1 ? t("1 unpaid bill") : t("{0} unpaid bills", [n])) },
-      { key: 'held', icon: <PauseCircleOutlineIcon />, tone: '#667085', n: count((o) => o.status === 'HELD'), text: (n) => (n === 1 ? t("1 order is on hold") : t("{0} orders are on hold", [n])) },
-    ].filter((i) => i.n > 0);
+      { key: 'new', icon: <SoupKitchenOutlinedIcon />, tone: '#F5A623', orders: pick((o) => o.status === 'NEW'), text: (n) => (n === 1 ? t("1 new order is waiting for the kitchen") : t("{0} new orders are waiting for the kitchen", [n])) },
+      { key: 'ready', icon: <RoomServiceOutlinedIcon />, tone: '#22A06B', orders: pick((o) => o.status === 'READY'), text: (n) => (n === 1 ? t("1 order is ready to serve") : t("{0} orders are ready to serve", [n])) },
+      { key: 'unpaid', icon: <ReceiptLongIcon />, tone: '#E5484D', orders: pick((o) => !o.payment && !['HELD', 'COMPLETED'].includes(o.status) && o.status !== 'CANCELLED'), text: (n) => (n === 1 ? t("1 unpaid bill") : t("{0} unpaid bills", [n])) },
+      { key: 'held', icon: <PauseCircleOutlineIcon />, tone: '#667085', orders: pick((o) => o.status === 'HELD'), text: (n) => (n === 1 ? t("1 order is on hold") : t("{0} orders are on hold", [n])) },
+    ].filter((i) => i.orders.length > 0);
     const badge = new Set(open.filter((o) => o.status === 'NEW' || o.status === 'READY' || (!o.payment && !['HELD', 'COMPLETED'].includes(o.status))).map((o) => o.id)).size;
     return { items, badge };
   }, [orders]);
@@ -104,11 +107,13 @@ export default function TopBar({ user, has, crumbs, showCrumbs, extra, onLogout,
   const now = useNow();
   const [calAnchor, setCalAnchor] = useState(null);
   const [bellAnchor, setBellAnchor] = useState(null);
+  const [openKey, setOpenKey] = useState(null); // the notification whose orders are being shown
   const [userAnchor, setUserAnchor] = useState(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const canSee = has('orders.view') || has('pos.view') || has('tables.view');
   const alerts = useAlerts(canSee);
   const role = roleLabel(user.role);
+  const detail = alerts.items.find((a) => a.key === openKey);
 
   return (
     <Stack direction="row" alignItems="center" spacing={1} sx={{ px: { xs: 1.5, md: 2.5 }, minHeight: 56, overflowX: 'auto', borderBottom: 1, borderColor: 'divider', bgcolor: 'var(--topbar)', backdropFilter: 'blur(10px)', flexShrink: 0 }}>
@@ -151,14 +156,53 @@ export default function TopBar({ user, has, crumbs, showCrumbs, extra, onLogout,
         ) : (
           <Stack sx={{ pb: 1 }}>
             {alerts.items.map((a) => (
-              <ButtonBase key={a.key} onClick={() => { setBellAnchor(null); if (has('orders.view')) onGo('sales', 'orders'); else onGo('sales', 'pos'); }} sx={{ justifyContent: 'flex-start', gap: 1.5, px: 2, py: 1.25, textAlign: 'left', '&:hover': { bgcolor: 'action.hover' } }}>
+              <ButtonBase key={a.key} onClick={() => { setBellAnchor(null); setOpenKey(a.key); }} sx={{ justifyContent: 'flex-start', gap: 1.5, px: 2, py: 1.25, textAlign: 'left', '&:hover': { bgcolor: 'action.hover' } }}>
                 <Box sx={{ width: 36, height: 36, borderRadius: 2, display: 'grid', placeItems: 'center', color: a.tone, bgcolor: alpha(a.tone, 0.12), flexShrink: 0 }}>{a.icon}</Box>
-                <Typography variant="body2" fontWeight={600}>{a.text(a.n)}</Typography>
+                <Typography variant="body2" fontWeight={600} flex={1}>{a.text(a.orders.length)}</Typography>
+                <ChevronRightIcon fontSize="small" sx={{ color: 'text.disabled' }} />
               </ButtonBase>
             ))}
           </Stack>
         )}
       </Popover>
+
+      {/* The orders behind the chosen notification */}
+      <Dialog open={Boolean(detail)} onClose={() => setOpenKey(null)} fullWidth maxWidth="sm">
+        {detail && (
+          <>
+            <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1.5, fontWeight: 800, fontSize: 18 }}>
+              <Box sx={{ width: 36, height: 36, borderRadius: 2, display: 'grid', placeItems: 'center', color: detail.tone, bgcolor: alpha(detail.tone, 0.12), flexShrink: 0 }}>{detail.icon}</Box>
+              <Box flex={1}>{detail.text(detail.orders.length)}</Box>
+              <IconButton size="small" aria-label={t("Close")} onClick={() => setOpenKey(null)}><CloseIcon /></IconButton>
+            </DialogTitle>
+            <DialogContent dividers sx={{ p: 0 }}>
+              <Stack divider={<Divider />}>
+                {detail.orders.map((o) => (
+                  <Box key={o.id} sx={{ px: 3, py: 1.5 }}>
+                    <Stack direction="row" justifyContent="space-between" spacing={1}>
+                      <Typography fontWeight={800}>#{o.number} · {o.type === 'TAKEAWAY' ? t("Takeaway") : t("Table {0}", [o.tableNo || '-'])}{o.customerName ? ` · ${o.customerName}` : ''}</Typography>
+                      <Typography variant="body2" color="text.secondary" noWrap>{t(STATUS_LABEL[o.status])}</Typography>
+                    </Stack>
+                    <OrderProgress status={o.status} />
+                    {o.lines.map((l) => (
+                      <Box key={l.id} mt={0.75}>
+                        <Typography variant="body2" fontWeight={600}>{l.name} × {l.qty}</Typography>
+                        {l.changes.map((c) => <Typography key={c.recipeItemId} variant="body2" color={c.finalQty === 0 ? 'error' : 'text.secondary'} sx={{ pl: 1 }}>{describeChange(c)}</Typography>)}
+                        {l.instructions && <Typography variant="body2" fontStyle="italic" sx={{ pl: 1 }}>“{l.instructions}”</Typography>}
+                      </Box>
+                    ))}
+                    {o.note && <Typography variant="body2" mt={0.75}>{t("Note:")} {o.note}</Typography>}
+                  </Box>
+                ))}
+              </Stack>
+            </DialogContent>
+            <DialogActions sx={{ px: 3, py: 1.5 }}>
+              <Button onClick={() => setOpenKey(null)}>{t("Close")}</Button>
+              <Button variant="contained" onClick={() => { setOpenKey(null); onGo('sales', has('orders.view') ? 'orders' : 'pos'); }}>{t("Orders")}</Button>
+            </DialogActions>
+          </>
+        )}
+      </Dialog>
 
       <Divider orientation="vertical" flexItem sx={{ mx: 0.5, my: 1 }} />
 
