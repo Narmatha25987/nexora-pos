@@ -175,6 +175,16 @@ try {
   assert.equal(await status('KITCHEN_STAFF', 'PATCH', '/api/availability/products/1', { available: true }), 403);
   assert.equal((await call('CASHIER', 'PATCH', '/api/availability/products/1', { available: true })).body.available, true);
   assert.equal(await status('CASHIER', 'POST', '/api/orders', { type: 'TAKEAWAY', lines: [{ productId: 1, qty: 1, quantities: {} }] }), 201);
+
+  // ---- move a table ----
+  const seated = await call('CASHIER', 'POST', '/api/orders', { type: 'DINE_IN', tableNo: '2', lines: [{ productId: 1, qty: 1, quantities: {} }] });
+  await call('CASHIER', 'POST', '/api/orders', { type: 'DINE_IN', tableNo: '3', lines: [{ productId: 1, qty: 1, quantities: {} }] });
+  assert.equal(await status('CASHIER', 'POST', '/api/tables/move', { from: '2', to: '3' }), 400, 'busy table');
+  assert.equal(await status('CASHIER', 'POST', '/api/tables/move', { from: '2', to: '99' }), 400);
+  assert.equal(await status('CASHIER', 'POST', '/api/tables/move', { from: '4', to: '5' }), 400, 'nothing to move');
+  assert.equal(await status('KITCHEN_STAFF', 'POST', '/api/tables/move', { from: '2', to: '5' }), 403);
+  assert.equal((await call('CASHIER', 'POST', '/api/tables/move', { from: '2', to: '5' })).body.moved, 1);
+  assert.equal(db.orders.find((o) => o.id === seated.body.id).tableNo, '5');
   console.log('shifts-flow: all checks passed');
 } finally {
   server.close();

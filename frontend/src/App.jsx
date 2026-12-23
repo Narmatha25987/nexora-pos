@@ -17,6 +17,7 @@ import CustomerDialog from './components/CustomerDialog.jsx';
 import PaymentDialog from './components/PaymentDialog.jsx';
 import Receipt from './components/Receipt.jsx';
 import TableGrid from './components/TableGrid.jsx';
+import TableActionsDialog from './components/TableActionsDialog.jsx';
 import CustomizeDrawer from './components/CustomizeDrawer.jsx';
 import KitchenTicket from './components/KitchenTicket.jsx';
 import OrdersView from './components/OrdersView.jsx';
@@ -87,6 +88,8 @@ export default function App({ active, view, onView, onLogout, can = () => true }
       setSent((current) => (current ? list.find((o) => o.id === current.id) || current : null));
     }).catch((e) => setMessage(e.message));
   }, []);
+  const [busyTable, setBusyTable] = useState(null); // the busy table tapped on the Tables screen
+  const [busyPick, setBusyPick] = useState(null);
   // Kitchen status is refreshed while it matters.
   useEffect(() => {
     loadOrders(); // once at start too, for the held count and table status
@@ -339,6 +342,26 @@ export default function App({ active, view, onView, onLogout, can = () => true }
     }
   };
 
+  // A busy table may be the same guests ordering again, or a wrong tap that would mix two bills, so ask.
+  const chooseTable = (number, open) => {
+    const others = open.filter((o) => o.id !== heldId && o.id !== amending?.id);
+    setPicker(null);
+    if (others.length && number !== tableNo) setBusyPick({ number, orders: others });
+    else setTableNo(number);
+  };
+
+  // Opens the tab that lists the table's bill: still in the kitchen, served but not paid, or on hold.
+  const showTableOrders = (open) => {
+    const inKitchen = open.some((o) => ['NEW', 'IN_PREPARATION', 'READY'].includes(o.status));
+    setOrderFilter(inKitchen ? 'Kitchen' : open.some((o) => o.status === 'HELD') ? 'Held' : 'Unpaid'); setView('Orders');
+  };
+  const tableMoved = (from, to) => {
+    setBusyTable(null);
+    if (!sent && tableNo === from) setTableNo(to); // a resumed or changed order still in the cart
+    loadOrders();
+    setMessage(t("Table {0} moved to table {1}.", [from, to]));
+  };
+
   const setStatus = async (order, status, extra) => {
     try {
       const updated = await api(`/api/orders/${order.id}/status`, { method: 'PATCH', body: JSON.stringify({ status, ...extra }) });
@@ -478,7 +501,11 @@ export default function App({ active, view, onView, onLogout, can = () => true }
             <TableGrid
               count={settings.tableCount} orders={orders} selected={sent ? sent.tableNo : tableNo}
               onPick={(number, open) => {
-                if (open.length) { setOrderFilter(open[0].status === 'HELD' ? 'Held' : 'Kitchen'); setView('Orders'); return; }
+                if (open.length) {
+                  if (can('orders.create')) setBusyTable({ number, open });
+                  else showTableOrders(open);
+                  return;
+                }
                 if (sent) newOrder();
                 setOrderType('DINE_IN'); setTableNo(number); setView('POS');
               }}
@@ -529,6 +556,14 @@ export default function App({ active, view, onView, onLogout, can = () => true }
         />
       )}
 
+      {busyTable && active && (
+        <TableActionsDialog
+          from={busyTable.number} count={settings.tableCount} orders={orders}
+          onView={() => { showTableOrders(busyTable.open); setBusyTable(null); }}
+          onMoved={tableMoved} onClose={() => setBusyTable(null)}
+        />
+      )}
+
       {paying && (
         <PaymentDialog
           total={totals.total} totals={totals} discountPercent={sent ? sent.discountPercent : discountPercent} discountAmount={sent ? sent.discountAmount : discountAmount}
@@ -538,10 +573,28 @@ export default function App({ active, view, onView, onLogout, can = () => true }
         />
       )}
       {picker === 'customer' && <CustomerDialog onClose={() => setPicker(null)} onPick={(c) => { setCustomer(c); setPicker(null); }} />}
+      <Dialog open={Boolean(busyPick)} onClose={() => setBusyPick(null)} fullWidth maxWidth="xs">
+        {busyPick && (
+          <>
+            <DialogTitle>{t("Table {0} already has an open bill", [busyPick.number])}</DialogTitle>
+            <DialogContent>
+              {busyPick.orders.map((o) => (
+                <Typography key={o.id} fontWeight={700}>#{o.number} · {money(o.totals.total, settings)} · {t(o.payment ? 'Paid' : 'Unpaid')}</Typography>
+              ))}
+              <Typography color="text.secondary" mt={1}>{t("Add this order only if it is for the same guests.")}</Typography>
+            </DialogContent>
+            <DialogActions>
+              <Button onClick={() => { setBusyPick(null); setPicker('table'); }}>{t("Choose another table")}</Button>
+              <Button variant="contained" onClick={() => { setTableNo(busyPick.number); setBusyPick(null); }}>{t("Same guests, add order")}</Button>
+            </DialogActions>
+          </>
+        )}
+      </Dialog>
+
       <Dialog open={picker === 'table'} onClose={() => setPicker(null)} fullWidth maxWidth="sm">
         <DialogTitle>{t("Select table")}</DialogTitle>
         <DialogContent>
-          <TableGrid count={settings.tableCount} orders={orders} selected={tableNo} onPick={(number) => { setTableNo(number); setPicker(null); }} />
+          <TableGrid count={settings.tableCount} orders={orders} selected={tableNo} onPick={chooseTable} />
         </DialogContent>
       </Dialog>
 

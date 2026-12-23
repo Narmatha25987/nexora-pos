@@ -2,7 +2,7 @@ import { canMove, cartTotals, checkPayment, checkSplit, priceItem } from '../../
 import { adminRoutes } from './admin.js';
 import { peopleRoutes } from './people.js';
 import { authRoutes } from './auth.js';
-import { needs, needsAny, roleRoutes, writesNeed, writesNeedAny } from './permissions.js';
+import { audit, needs, needsAny, roleRoutes, writesNeed, writesNeedAny } from './permissions.js';
 import { BadRequest, Forbidden, Unauthorized } from './errors.js';
 import { mastersRoutes } from './masters.js';
 import { phase2Routes } from './phase2.js';
@@ -220,6 +220,26 @@ export function createApp(prisma, { express, cors, jwtSecret }) {
   app.get('/api/orders', needsAny('pos.view', 'orders.view', 'tables.view', 'kds.view'), route(async (req, res) => {
     const orders = await prisma.order.findMany({ orderBy: { id: 'desc' }, take: 200, include: { lines: true } });
     res.json(orders.map(orderJson));
+  }));
+
+  // Guests change tables: every order that keeps the old table busy goes with them, paid or not, so food reaches them.
+  app.post('/api/tables/move', needs('orders.create'), route(async (req, res) => {
+    const { tableCount } = await settings();
+    const from = String(req.body?.from || '');
+    const to = String(req.body?.to || '');
+    const valid = (n) => /^[1-9]\d*$/.test(n) && Number(n) <= tableCount;
+    if (!valid(from) || !valid(to) || from === to) throw new BadRequest('Choose a different table.');
+    const busy = (o) => ['HELD', 'NEW', 'IN_PREPARATION', 'READY'].includes(o.status) || (o.status === 'COMPLETED' && !o.paymentMethod);
+    const moved = await prisma.$transaction(async (tx) => {
+      const at = async (tableNo) => (await tx.order.findMany({ where: { type: 'DINE_IN', tableNo } })).filter(busy);
+      if ((await at(to)).length) throw new BadRequest(`Table ${to} is busy. Choose a free table.`);
+      const orders = await at(from);
+      if (!orders.length) throw new BadRequest(`Table ${from} has no open orders.`);
+      for (const o of orders) await tx.order.update({ where: { id: o.id }, data: { tableNo: to } });
+      return orders;
+    });
+    await audit(prisma, req, { action: 'TABLE_MOVED', entity: 'Order', entityId: moved[0].id, details: { from, to, orders: moved.map((o) => 1000 + o.id) } });
+    res.json({ from, to, moved: moved.length });
   }));
 
   app.patch('/api/orders/:id/status', needs('orders.status'), route(async (req, res) => {
