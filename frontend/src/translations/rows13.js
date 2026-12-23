@@ -90,4 +90,6 @@ export default [
   [`Add this order only if it is for the same guests.`, `أضف هذا الطلب فقط إذا كان لنفس الضيوف.`, `यह ऑर्डर तभी जोड़ें जब यह उन्हीं मेहमानों का हो।`],
   [`Choose another table`, `اختر طاولة أخرى`, `दूसरी टेबल चुनें`],
   [`Same guests, add order`, `نفس الضيوف، أضف الطلب`, `वही मेहमान, ऑर्डर जोड़ें`],
+  [`Add or change items`, `إضافة أو تغيير الأصناف`, `आइटम जोड़ें या बदलें`],
+  [`This order is already in the kitchen. Tap "Add or change items" below the order, or "+ New order" for a separate bill.`, `هذا الطلب في المطبخ بالفعل. اضغط "إضافة أو تغيير الأصناف" أسفل الطلب، أو "+ طلب جديد" لفاتورة منفصلة.`, `यह ऑर्डर पहले से किचन में है। ऑर्डर के नीचे "आइटम जोड़ें या बदलें" दबाएँ, या अलग बिल के लिए "+ नया ऑर्डर" दबाएँ।`],
 ];

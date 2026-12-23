@@ -102,7 +102,7 @@ export default function CartPanel({
         <Button variant="outlined" color="secondary" disabled={heldCount === 0} onClick={onHeld} sx={{ flex: 1 }}>{t("Resume ({0})", [heldCount])}</Button>
       </Stack>
       {sent && !sent.payment && ['NEW', 'IN_PREPARATION'].includes(sent.status) && (
-        <Button variant="outlined" startIcon={<ArrowBackIcon />} onClick={onChangeOrder} sx={{ mt: 1 }}>{t("Back: change ingredients")}</Button>
+        <Button variant="outlined" startIcon={<ArrowBackIcon />} onClick={onChangeOrder} sx={{ mt: 1 }}>{t("Add or change items")}</Button>
       )}
       {amending && <Button variant="text" color="secondary" onClick={onDiscardChanges} sx={{ mt: 1 }}>{t("Discard changes")}</Button>}
       {sent?.payment && (

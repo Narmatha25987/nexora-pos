@@ -126,7 +126,11 @@ export default function App({ active, view, onView, onLogout, can = () => true }
   };
 
   const pick = (product) => {
-    if (sent) { setMessage(t("This order is already in the kitchen. Tap \"+ New\" to start another.")); return; }
+    if (sent) {
+      const changeable = !sent.payment && ['NEW', 'IN_PREPARATION'].includes(sent.status);
+      setMessage(changeable ? t("This order is already in the kitchen. Tap \"Add or change items\" below the order, or \"+ New order\" for a separate bill.") : t("This order is already in the kitchen. Tap \"+ New\" to start another."));
+      return;
+    }
     if (productSoldOut(product)) { setMessage(t("{0} is sold out.", [product.name])); return; }
     if (hasChoices(product)) setDrawer({ product });
     else addLine(product);
