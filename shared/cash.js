@@ -17,6 +17,12 @@ export function parseMoney(value, { allowZero = true } = {}) {
   return r3(n);
 }
 
+/** Omani notes and coins, in rials. */
+export const OMR_DENOMINATIONS = { notes: [50, 20, 10, 5, 1, 0.5, 0.1], coins: [0.05, 0.025, 0.01, 0.005] };
+
+/** Total of a drawer count: { [face value]: how many }. Added in baisa, so there is no rounding drift. */
+export const countCash = (counts) => Object.entries(counts).reduce((sum, [value, n]) => sum + Math.round(Number(value) * 1000) * (Math.max(0, Math.floor(Number(n))) || 0), 0) / 1000;
+
 /** Totals of paid orders by payment method. Cash is what goes into the drawer; credit is not money received. */
 export function totalsByMethod(orders) {
   const byMethod = {};

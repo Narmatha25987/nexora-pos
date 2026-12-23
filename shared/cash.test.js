@@ -1,11 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cashDifference, expectedCash, parseMoney, totalsByMethod } from './cash.js';
+import { OMR_DENOMINATIONS, cashDifference, countCash, expectedCash, parseMoney, totalsByMethod } from './cash.js';
 
 test('expected cash adds sales and pay ins and takes off pay outs', () => {
   assert.equal(expectedCash({ opening: 20, cashSales: 45.5, payIn: 5, payOut: 12.25 }), 58.25);
   assert.equal(expectedCash({}), 0);
   assert.equal(expectedCash({ opening: 0.1, cashSales: 0.2 }), 0.3, 'no floating point drift');
+});
+
+test('notes and coins add up exactly', () => {
+  assert.equal(countCash({ 20: '2', 0.5: '3', 0.1: '1', 0.005: '7' }), 41.635);
+  assert.equal(countCash({ 0.1: 1, 0.025: 8 }), 0.3);
+  assert.equal(countCash({ 5: '', 1: undefined }), 0);
+  assert.equal(countCash(Object.fromEntries([...OMR_DENOMINATIONS.notes, ...OMR_DENOMINATIONS.coins].map((v) => [v, 1]))), 86.69);
 });
 
 test('difference is counted minus expected', () => {

@@ -66,4 +66,8 @@ export default [
   [`Moving the cursor over a menu item shades it lightly. This is automatic.`, `عند تمرير المؤشر فوق عنصر في القائمة يظهر تظليل خفيف. يحدث هذا تلقائياً.`, `मेन्यू के किसी आइटम पर कर्सर ले जाने पर हल्की छाया दिखती है। यह अपने आप होता है।`],
   [`Switch off a product that has run out. It cannot be added to an order until you switch it on again.`, `أوقف المنتج الذي نفد. لا يمكن إضافته إلى طلب حتى تعيد تشغيله.`, `खत्म हुआ उत्पाद बंद करें। दोबारा चालू करने तक उसे ऑर्डर में नहीं जोड़ा जा सकता।`],
   [`Mark products and ingredients sold out or available from the till`, `تحديد المنتجات والمكونات كنافدة أو متاحة من نقطة البيع`, `काउंटर से उत्पाद और सामग्री को सोल्ड आउट या उपलब्ध करें`],
+  [`Count notes and coins`, `عد الأوراق النقدية والعملات`, `नोट और सिक्के गिनें`],
+  [`Coins`, `العملات المعدنية`, `सिक्के`],
+  [`{0} rial`, `{0} ريال`, `{0} रियाल`],
+  [`{0} baisa`, `{0} بيسة`, `{0} बैसा`],
 ];

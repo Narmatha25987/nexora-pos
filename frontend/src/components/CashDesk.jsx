@@ -12,6 +12,7 @@ import PinIcon from '@mui/icons-material/Pin';
 import { api } from '../api.js';
 import { money } from '../pricing.js';
 import SecretField from './SecretField.jsx';
+import CashCount from './CashCount.jsx';
 import { t } from '../i18n.js';
 
 const post = (url, body) => api(url, { method: 'POST', body: JSON.stringify(body) });
@@ -25,6 +26,7 @@ const Line = ({ label, value, bold }) => (
 // What the cashier must do before taking orders: enter the cash in the drawer (0 is allowed).
 export function OpenShiftDialog({ settings, onOpened, onLogout, onSkip }) {
   const [cash, setCash] = useState('');
+  const [counts, setCounts] = useState();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const submit = async (e) => {
@@ -42,8 +44,9 @@ export function OpenShiftDialog({ settings, onOpened, onLogout, onSkip }) {
           {error && <Alert severity="error" sx={{ mb: 1 }}>{error}</Alert>}
           <TextField
             autoFocus fullWidth margin="dense" type="number" label={`${t("Opening cash")} (${settings.currencyCode})`} value={cash}
-            onChange={(e) => setCash(e.target.value)} inputProps={{ min: 0, step: 'any', inputMode: 'decimal' }}
+            onChange={(e) => { setCash(e.target.value); setCounts(undefined); }} inputProps={{ min: 0, step: 'any', inputMode: 'decimal' }}
           />
+          <CashCount settings={settings} counts={counts} onChange={(next, total) => { setCounts(next); setCash(total); }} />
         </DialogContent>
         <DialogActions>
           {onSkip && <Button onClick={onSkip} color="inherit">{t("Use another menu")}</Button>}
@@ -190,7 +193,8 @@ export default function CashDesk({ open, onClose, shift, hasPin, reload, setting
         {screen === 'check' && (
           <>
             <Typography variant="body2" color="text.secondary" mb={1}>{t("Count the cash now. The shift stays open.")}</Typography>
-            <TextField fullWidth margin="dense" type="number" label={`${t("Counted cash")} (${settings.currencyCode})`} value={f.counted ?? ''} onChange={set('counted')} inputProps={{ min: 0, step: 'any', inputMode: 'decimal' }} autoFocus />
+            <TextField fullWidth margin="dense" type="number" label={`${t("Counted cash")} (${settings.currencyCode})`} value={f.counted ?? ''} onChange={(e) => setF({ ...f, counted: e.target.value, counts: undefined })} inputProps={{ min: 0, step: 'any', inputMode: 'decimal' }} autoFocus />
+            <CashCount settings={settings} counts={f.counts} onChange={(counts, counted) => setF((now) => ({ ...now, counts, counted }))} />
           </>
         )}
 
@@ -200,7 +204,8 @@ export default function CashDesk({ open, onClose, shift, hasPin, reload, setting
             <Line label={t("Cash sales")} value={m(shift.cashSales)} />
             <Line label={t("Pay in / Pay out")} value={`${m(shift.payIn)} / ${m(shift.payOut)}`} />
             <Line bold label={t("Cash that should be in the drawer")} value={m(shift.expectedCash)} />
-            <TextField fullWidth margin="dense" type="number" label={`${t("Counted cash")} (${settings.currencyCode})`} value={f.counted ?? ''} onChange={set('counted')} inputProps={{ min: 0, step: 'any', inputMode: 'decimal' }} autoFocus />
+            <TextField fullWidth margin="dense" type="number" label={`${t("Counted cash")} (${settings.currencyCode})`} value={f.counted ?? ''} onChange={(e) => setF({ ...f, counted: e.target.value, counts: undefined })} inputProps={{ min: 0, step: 'any', inputMode: 'decimal' }} autoFocus />
+            <CashCount settings={settings} counts={f.counts} onChange={(counts, counted) => setF((now) => ({ ...now, counts, counted }))} />
             {f.counted !== undefined && f.counted !== '' && (() => {
               const diff = Math.round((Number(f.counted) - shift.expectedCash) * 1000) / 1000;
               return diff === 0
