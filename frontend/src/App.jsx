@@ -23,7 +23,7 @@ import OrdersView from './components/OrdersView.jsx';
 import ProductTile from './components/ProductTile.jsx';
 import SplashScreen from './components/SplashScreen.jsx';
 import { useApproval, useAsk, needsApproval } from './components/useDialogs.jsx';
-import { cartTotals, customize, defaultQuantities, money, soldOut } from './pricing.js';
+import { cartTotals, customize, defaultQuantities, money, productSoldOut } from './pricing.js';
 import { t } from './i18n.js';
 
 // Stays mounted while the master screens are open, so the current order is not lost.
@@ -124,7 +124,7 @@ export default function App({ active, view, onView, onLogout, can = () => true }
 
   const pick = (product) => {
     if (sent) { setMessage(t("This order is already in the kitchen. Tap \"+ New\" to start another.")); return; }
-    if (soldOut(product.recipe)) { setMessage(t("{0} is sold out.", [product.name])); return; }
+    if (productSoldOut(product)) { setMessage(t("{0} is sold out.", [product.name])); return; }
     if (product.recipe.length) setDrawer({ product });
     else addLine(product);
   };

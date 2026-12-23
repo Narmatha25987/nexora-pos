@@ -170,7 +170,7 @@ export async function quoteOffers(db, { rows, couponCode, decimals }) {
   // Free items: only products that are still on the menu.
   const free = await db.product.findMany({ where: { id: { in: result.freeItems.map((f) => f.productId) }, isActive: true } });
   const freeItems = result.freeItems
-    .map((f) => ({ ...f, product: free.find((p) => p.id === f.productId) }))
+    .map((f) => ({ ...f, product: free.find((p) => p.id === f.productId && !p.isSoldOut) }))
     .filter((f) => f.product);
   const applied = result.applied.filter((a) => a.type !== 'BUY_X_GET_Y' || freeItems.some((f) => f.promoId === a.id && f.productId === a.freeProductId));
   return { ...result, freeItems, applied };

@@ -61,6 +61,8 @@ export function cartTotals(lines, discountPercent, taxPercent, decimals, extra) 
 
 /** A product is sold out when an ingredient it cannot do without is unavailable. */
 export const soldOut = (recipe) => recipe.some((r) => r.available === false && r.minQty > 0);
+/** Marked sold out at the till, or missing an ingredient it needs. */
+export const productSoldOut = (product) => Boolean(product.isSoldOut) || soldOut(product.recipe);
 /** Starting quantities: unavailable removable ingredients are already taken out. */
 export const defaultQuantities = (recipe) => Object.fromEntries(
   recipe.filter((r) => r.available === false && r.standardQty > 0 && r.minQty === 0).map((r) => [r.id, 0]),

@@ -31,7 +31,7 @@ const prisma = {
   auditLog: { create: async ({ data }) => { db.audit.push(data); return data; } },
   setting: { findUnique: async () => db.setting },
   outlet: { findFirst: async () => ({ id: 1 }) },
-  product: { findMany: async () => db.products, findUnique: async ({ where }) => db.products.find((p) => p.id === where.id) || null },
+  product: { findMany: async () => db.products, findUnique: async ({ where }) => db.products.find((p) => p.id === where.id) || null, update: async ({ where, data }) => Object.assign(db.products.find((p) => p.id === where.id), data) },
   category: { findMany: async () => [], findUnique: async () => null },
   customer: { findUnique: async () => null },
   promotion: { findMany: async () => [], findFirst: async () => null, updateMany: async () => ({ count: 0 }) },
@@ -166,6 +166,15 @@ try {
   assert.equal(await status('CASHIER', 'PATCH', '/api/availability/ingredients/1', { available: 'no' }), 400);
   assert.equal(await status('KITCHEN_STAFF', 'PATCH', '/api/availability/ingredients/1', { available: true }), 403);
   assert.ok(db.audit.some((a) => a.action === 'INGREDIENT_SOLD_OUT') && db.audit.some((a) => a.action === 'CASH_PAY_OUT'));
+
+  // ---- a sold-out product cannot be ordered ----
+  assert.equal((await call('CASHIER', 'PATCH', '/api/availability/products/1', { available: false })).body.available, false);
+  assert.equal((await call('CASHIER', 'GET', '/api/availability/products')).body[0].available, false);
+  const refused = await call('CASHIER', 'POST', '/api/orders', { type: 'TAKEAWAY', lines: [{ productId: 1, qty: 1, quantities: {} }] });
+  assert.equal(refused.status, 400); assert.match(JSON.stringify(refused.body), /Latte is sold out/);
+  assert.equal(await status('KITCHEN_STAFF', 'PATCH', '/api/availability/products/1', { available: true }), 403);
+  assert.equal((await call('CASHIER', 'PATCH', '/api/availability/products/1', { available: true })).body.available, true);
+  assert.equal(await status('CASHIER', 'POST', '/api/orders', { type: 'TAKEAWAY', lines: [{ productId: 1, qty: 1, quantities: {} }] }), 201);
   console.log('shifts-flow: all checks passed');
 } finally {
   server.close();

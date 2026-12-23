@@ -87,7 +87,7 @@ export function createApp(prisma, { express, cors, jwtSecret }) {
     const top = categories.filter((c) => !c.parentId);
     const productJson = (p) => ({
       id: p.id, sku: p.sku, barcode: p.barcode, name: p.name, price: Number(p.price), imageUrl: p.imageUrl,
-      recipe: p.recipe.map(recipeItem),
+      isSoldOut: Boolean(p.isSoldOut), recipe: p.recipe.map(recipeItem),
     });
     res.json({
       settings: setting,
@@ -112,6 +112,14 @@ export function createApp(prisma, { express, cors, jwtSecret }) {
       where: { id: { in: lines.map((l) => Number(l.productId) || 0) }, isActive: true },
       include: withRecipe,
     });
+    // A sold-out product cannot be added. A sent order being changed keeps what it already had.
+    const outNow = products.filter((p) => p.isSoldOut);
+    if (outNow.length) {
+      const before = amendId ? (await prisma.order.findUnique({ where: { id: Number(amendId) || 0 }, include: { lines: true } }))?.lines || [] : [];
+      const count = (list, id) => list.filter((l) => !l.isFree && Number(l.productId) === id).reduce((sum, l) => sum + Number(l.qty), 0);
+      const added = outNow.find((p) => count(lines.map((l) => ({ ...l, isFree: false })), p.id) > count(before, p.id));
+      if (added) throw new BadRequest(`${added.name} is sold out.`);
+    }
     const rows = lines.map((l) => {
       const product = products.find((p) => p.id === Number(l.productId));
       if (!product) throw new BadRequest('A product in this order is no longer available.');

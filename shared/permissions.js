@@ -60,7 +60,7 @@ export const ACTIONS = [
   { key: 'promotions.delete', page: 'promotions', label: 'Delete offers', requires: 'promotions.view', defaultRoles: [M] },
   { key: 'discounts.edit', page: 'discounts', label: 'Add and edit discount presets', requires: 'discounts.view', defaultRoles: [M] },
   { key: 'shift.operate', page: 'pos', label: 'Open and close own shift, pay in and out of the drawer', requires: 'pos.view', defaultRoles: [M, C] },
-  { key: 'availability.toggle', page: 'pos', label: 'Mark ingredients sold out or available from the till', requires: 'pos.view', defaultRoles: [M, C] },
+  { key: 'availability.toggle', page: 'pos', label: 'Mark products and ingredients sold out or available from the till', requires: 'pos.view', defaultRoles: [M, C] },
   { key: 'drawer.payout', page: 'cash_register', label: 'Pay cash out of the drawer without a manager PIN, and hold a manager PIN', requires: 'cash_register.view', defaultRoles: [M] },
   { key: 'day.close', page: 'cash_register', label: 'Close the business day and see every cashier shift', requires: 'cash_register.view', defaultRoles: [M] },
   { key: 'loyalty.edit', page: 'loyalty', label: 'Create and edit loyalty programs', requires: 'loyalty.view', defaultRoles: [M] },

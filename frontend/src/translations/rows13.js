@@ -64,4 +64,6 @@ export default [
   [`It is saved for your login on this device.`, `يتم حفظه لحسابك على هذا الجهاز.`, `यह इस डिवाइस पर आपके लॉगिन के लिए सहेजा जाता है।`],
   [`The current page in the menu, buttons and table headers.`, `الصفحة الحالية في القائمة والأزرار ورؤوس الجداول.`, `मेन्यू में मौजूदा पेज, बटन और तालिका के शीर्षक।`],
   [`Moving the cursor over a menu item shades it lightly. This is automatic.`, `عند تمرير المؤشر فوق عنصر في القائمة يظهر تظليل خفيف. يحدث هذا تلقائياً.`, `मेन्यू के किसी आइटम पर कर्सर ले जाने पर हल्की छाया दिखती है। यह अपने आप होता है।`],
+  [`Switch off a product that has run out. It cannot be added to an order until you switch it on again.`, `أوقف المنتج الذي نفد. لا يمكن إضافته إلى طلب حتى تعيد تشغيله.`, `खत्म हुआ उत्पाद बंद करें। दोबारा चालू करने तक उसे ऑर्डर में नहीं जोड़ा जा सकता।`],
+  [`Mark products and ingredients sold out or available from the till`, `تحديد المنتجات والمكونات كنافدة أو متاحة من نقطة البيع`, `काउंटर से उत्पाद और सामग्री को सोल्ड आउट या उपलब्ध करें`],
 ];

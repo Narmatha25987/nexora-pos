@@ -64,13 +64,18 @@ export default function CashDesk({ open, onClose, shift, hasPin, reload, setting
   const [done, setDone] = useState('');
   const [busy, setBusy] = useState(false);
   const [items, setItems] = useState([]);
+  const [kind, setKind] = useState('products'); // which list Product availability shows
   const m = (v) => money(v, settings);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
 
   useEffect(() => { if (open) { setScreen('home'); setF({}); setError(''); setDone(''); } }, [open]);
   useEffect(() => {
-    if (open && screen === 'availability') api('/api/availability').then(setItems).catch((e) => setError(e.message));
-  }, [open, screen]);
+    if (!open || screen !== 'availability') return undefined;
+    let live = true; // a slow reply for the other list must not replace this one
+    setItems([]);
+    api(kind === 'products' ? '/api/availability/products' : '/api/availability').then((list) => live && setItems(list)).catch((e) => live && setError(e.message));
+    return () => { live = false; };
+  }, [open, screen, kind]);
 
   const go = (name) => { setScreen(name); setF({}); setError(''); setDone(''); };
   const run = async (fn, after) => {
@@ -79,7 +84,7 @@ export default function CashDesk({ open, onClose, shift, hasPin, reload, setting
     setBusy(false);
   };
   const toggle = (i) => run(
-    () => api(`/api/availability/ingredients/${i.id}`, { method: 'PATCH', body: JSON.stringify({ available: !i.available }) }),
+    () => api(`/api/availability/${kind}/${i.id}`, { method: 'PATCH', body: JSON.stringify({ available: !i.available }) }),
     (r) => { setItems((list) => list.map((x) => (x.id === r.id ? r : x))); onRefreshMenu(); },
   );
 
@@ -208,8 +213,12 @@ export default function CashDesk({ open, onClose, shift, hasPin, reload, setting
 
         {screen === 'availability' && (
           <>
-            <Typography variant="body2" color="text.secondary" mb={1}>{t("Switch off an ingredient that has run out. Items that need it show as sold out.")}</Typography>
-            {items.length === 0 && <Typography color="text.secondary">{t("No ingredients found.")}</Typography>}
+            <ToggleButtonGroup exclusive fullWidth size="small" color="secondary" value={kind} onChange={(_, v) => v && setKind(v)} sx={{ mb: 1 }}>
+              <ToggleButton value="products">{t("Products")}</ToggleButton>
+              <ToggleButton value="ingredients">{t("Ingredients")}</ToggleButton>
+            </ToggleButtonGroup>
+            <Typography variant="body2" color="text.secondary" mb={1}>{kind === 'products' ? t("Switch off a product that has run out. It cannot be added to an order until you switch it on again.") : t("Switch off an ingredient that has run out. Items that need it show as sold out.")}</Typography>
+            {items.length === 0 && <Typography color="text.secondary">{kind === 'products' ? t("No products found.") : t("No ingredients found.")}</Typography>}
             {items.map((i) => (
               <Stack key={i.id} direction="row" alignItems="center" justifyContent="space-between" sx={{ minHeight: 48 }}>
                 <Typography>{i.name}</Typography>

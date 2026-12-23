@@ -233,7 +233,23 @@ export function shiftRoutes(app, prisma, route, jwtSecret) {
     res.status(201).json(snap);
   }));
 
-  // ---- sold-out switches for ingredients (the till's "Product availability") ----
+  // ---- sold-out switches for products and ingredients (the till's "Product availability") ----
+  const productRow = (p) => ({ id: p.id, name: p.name, available: !p.isSoldOut });
+  app.get('/api/availability/products', needs('availability.toggle'), route(async (req, res) => {
+    const rows = await prisma.product.findMany({ where: { isActive: true }, orderBy: { name: 'asc' } });
+    res.json(rows.map(productRow));
+  }));
+
+  app.patch('/api/availability/products/:id', needs('availability.toggle'), route(async (req, res) => {
+    const id = Number(req.params.id) || 0;
+    if (typeof req.body?.available !== 'boolean') throw new BadRequest('Choose available or sold out.');
+    const row = await prisma.product.findUnique({ where: { id } });
+    if (!row) throw new BadRequest('Product not found.');
+    const updated = await prisma.product.update({ where: { id }, data: { isSoldOut: !req.body.available } });
+    await audit(prisma, req, { action: req.body.available ? 'PRODUCT_AVAILABLE' : 'PRODUCT_SOLD_OUT', entity: 'Product', entityId: id, details: { name: row.name } });
+    res.json(productRow(updated));
+  }));
+
   app.get('/api/availability', needsAny('availability.toggle', 'ingredients.view'), route(async (req, res) => {
     const rows = await prisma.ingredient.findMany({ where: { recipeItems: { some: {} } }, orderBy: { name: 'asc' } });
     res.json(rows.map((i) => ({ id: i.id, name: i.name, unit: i.unit, available: i.isActive !== false })));

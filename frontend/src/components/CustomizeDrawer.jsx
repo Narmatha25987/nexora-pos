@@ -3,7 +3,7 @@ import { Box, Button, Checkbox, Divider, Drawer, IconButton, Stack, TextField, T
 import AddIcon from '@mui/icons-material/Add';
 import RemoveIcon from '@mui/icons-material/Remove';
 import CloseIcon from '@mui/icons-material/Close';
-import { customize, defaultQuantities, describeChange, money, soldOut } from '../pricing.js';
+import { customize, defaultQuantities, describeChange, money, productSoldOut } from '../pricing.js';
 import { t } from '../i18n.js';
 
 // Width of the sidebar, followed while it is collapsed or expanded, so the panel can open beside it.
@@ -26,7 +26,7 @@ export default function CustomizeDrawer({ product, line, settings, onClose, onSa
   const qtyOf = (r) => quantities[r.id] ?? r.standardQty;
   const set = (r, qty) => setQuantities((q) => ({ ...q, [r.id]: Math.min(r.maxQty, Math.max(r.minQty, +qty.toFixed(3))) }));
   const left = useSidebarWidth();
-  const blocked = soldOut(product.recipe);
+  const blocked = productSoldOut(product);
   const { changes, unitPrice } = blocked ? { changes: [], unitPrice: product.price }
     : customize(product.price, product.recipe, quantities, settings.decimals);
   // Only what can be added as extra is listed. Fixed and out-of-stock ingredients stay in the recipe but are not shown.
