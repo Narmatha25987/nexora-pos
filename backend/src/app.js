@@ -208,7 +208,7 @@ export function createApp(prisma, { express, cors, jwtSecret }) {
     }
   }));
 
-  app.get('/api/orders', needsAny('pos.view', 'orders.view', 'tables.view'), route(async (req, res) => {
+  app.get('/api/orders', needsAny('pos.view', 'orders.view', 'tables.view', 'kds.view'), route(async (req, res) => {
     const orders = await prisma.order.findMany({ orderBy: { id: 'desc' }, take: 200, include: { lines: true } });
     res.json(orders.map(orderJson));
   }));

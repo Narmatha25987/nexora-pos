@@ -26,7 +26,7 @@ export const NAV_GROUPS = [
       { key: 'combo_sales', description: 'Reusable product bundles sold at a combo price', label: 'Combo Sales', icon: 'combo', status: 'planned', phase: 3, defaultRoles: [M] },
       { key: 'reservations', description: 'Table bookings and guests', label: 'Reservations', icon: 'reservations', status: 'planned', phase: null, defaultRoles: [M, C] },
       { key: 'delivery_orders', description: 'Orders to be delivered', label: 'Delivery Orders', icon: 'delivery', status: 'planned', phase: null, defaultRoles: [M, C, K] },
-      { key: 'kds', description: "Kitchen display screen and order tickets for each outlet", label: "KDS / KOT", icon: 'kds', status: 'planned', phase: 5, defaultRoles: [M, C, K] },
+      { key: 'kds', description: "Kitchen display screen and order tickets for each outlet", label: "KDS / KOT", icon: 'kds', status: 'ready', phase: 5, defaultRoles: [M, C, K] },
     ],
   },
   {

@@ -53,6 +53,7 @@ import RecipesPage from './pages/RecipesPage.jsx';
 import ReportsPage from './pages/ReportsPage.jsx';
 import SettingsPage from './pages/SettingsPage.jsx';
 import UsersPage from './pages/UsersPage.jsx';
+import KitchenDisplayPage from './pages/KitchenDisplayPage.jsx';
 import { t, roleLabel } from './i18n.js';
 
 // Navigation: the sidebar has the seven main modules; a module opens a landing page of tiles; a tile opens the page.
@@ -65,10 +66,10 @@ export default function Shell({ user, onLogout }) {
   const entries = useMemo(() => groups.flatMap((g) => {
     const whole = { id: g.key, label: g.label, Icon: GROUP_ICONS[g.key], group: g, page: g.direct ? g.items[0].key : undefined };
     if (g.key !== 'sales') return [whole];
-    const direct = ['pos', 'tables', 'orders'].map((k) => g.items.find((i) => i.key === k && i.status === 'ready')).filter(Boolean)
+    const direct = ['pos', 'tables', 'orders', 'kds'].map((k) => g.items.find((i) => i.key === k && i.status === 'ready')).filter(Boolean)
       .map((i) => ({ id: i.key, label: i.label, Icon: NAV_ICONS[i.icon], group: g, page: i.key, exact: true }));
     if (direct.length === 0) return [whole];
-    return g.items.some((i) => i.status === 'ready' && !['pos', 'tables', 'orders'].includes(i.key)) ? [...direct, { ...whole, rest: true }] : direct;
+    return g.items.some((i) => i.status === 'ready' && !['pos', 'tables', 'orders', 'kds'].includes(i.key)) ? [...direct, { ...whole, rest: true }] : direct;
   }), [groups]);
   // Cashiers and managers start with the narrow menu to give the screen more room.
   const [wide, setWide] = useState(() => isAdmin(user));
@@ -198,7 +199,7 @@ export default function Shell({ user, onLogout }) {
         <Stack component="ul" spacing={0.5} sx={{ flex: 1, minHeight: 0, overflowY: 'auto', p: 1, m: 0, listStyle: 'none' }}>
           {entries.map((g) => {
             const Icon = g.Icon;
-            const selected = g.exact ? route.group === g.group.key && route.page === g.page : g.rest ? route.group === g.group.key && !(route.page in POS_VIEWS) : route.group === g.group.key;
+            const selected = g.exact ? route.group === g.group.key && route.page === g.page : g.rest ? route.group === g.group.key && !(route.page in POS_VIEWS) && route.page !== 'kds' : route.group === g.group.key;
             return (
               <li key={g.id}>
                   <ButtonBase
@@ -241,6 +242,7 @@ export default function Shell({ user, onLogout }) {
             </Box>
           )}
           {!page && <ModuleLanding group={group} lastPage={lastPage.current[group.key]} onHome={home} onOpen={(key) => go(group.key, key)} />}
+          {allowedPage('kds') && <KitchenDisplayPage can={has} onExit={() => (has('orders.view') ? go('sales', 'orders') : go('sales'))} />}
           {allowedPage('dashboard') && <DashboardPage user={user} can={has} onGo={go} />}
           {allowedPage('reports') && <ReportsPage />}
           {allowedPage('customers') && <CustomersPage can={has} />}
