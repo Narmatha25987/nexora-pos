@@ -7,6 +7,7 @@ import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import PersonIcon from '@mui/icons-material/Person';
 import LocalOfferOutlinedIcon from '@mui/icons-material/LocalOfferOutlined';
 import { describeChange, money, STATUS_LABEL } from '../pricing.js';
+import { alpha } from '@mui/material/styles';
 import { tint } from '../theme.js';
 import { t, payLabel } from '../i18n.js';
 
@@ -112,10 +113,10 @@ export default function CartPanel({
         </Typography>
       )}
       {sent?.payment && sent.payment.method !== 'credit' ? (
-        <Button variant="contained" size="large" sx={{ mt: 1, py: 1.5, borderRadius: 3.5, fontWeight: 800, boxShadow: '0 12px 20px -10px rgba(249,115,22,.7)' }} onClick={onBill}>{t("Print bill")}</Button>
+        <Button variant="contained" size="large" sx={{ mt: 1, py: 1.5, borderRadius: 3.5, fontWeight: 800, boxShadow: (theme) => `0 12px 20px -10px ${alpha(theme.palette.primary.main, 0.7)}` }} onClick={onBill}>{t("Print bill")}</Button>
       ) : (
         <Button
-          variant="contained" size="large" sx={{ mt: 1, py: 1.5, borderRadius: 3.5, fontWeight: 800, boxShadow: '0 12px 20px -10px rgba(249,115,22,.7)' }} onClick={onPay}
+          variant="contained" size="large" sx={{ mt: 1, py: 1.5, borderRadius: 3.5, fontWeight: 800, boxShadow: (theme) => `0 12px 20px -10px ${alpha(theme.palette.primary.main, 0.7)}` }} onClick={onPay}
           disabled={!canPay || busy || lines.length === 0 || sent?.status === 'CANCELLED'}
         >
           {sent?.payment ? t("Settle credit") : t("Collect Payment")}

@@ -3,6 +3,7 @@ import { OPEN_STATUSES } from './TableGrid.jsx';
 import { amountOwed, describeChange, money, NEXT_STATUS, STATUS_LABEL } from '../pricing.js';
 import { t, payLabel } from '../i18n.js';
 import OrderProgress from './OrderProgress.jsx';
+import { alpha } from '@mui/material/styles';
 import { tint } from '../theme.js';
 
 const ACTION = { NEW: 'Start preparing', IN_PREPARATION: 'Mark ready', READY: 'Complete' };
@@ -23,7 +24,7 @@ export default function OrdersView({ orders, settings, filter, onFilter, onStatu
         {Object.keys(FILTERS).map((name) => (
           <Chip
             key={name} clickable color={filter === name ? 'primary' : 'default'} onClick={() => onFilter(name)}
-            label={`${t(name)} (${orders.filter(FILTERS[name]).length})`} sx={{ height: 40, fontWeight: 700, borderRadius: 5, px: 0.75, border: '1px solid', borderColor: filter === name ? 'primary.main' : 'divider', boxShadow: filter === name ? '0 6px 14px -6px rgba(249,115,22,.55)' : '0 1px 2px rgba(16,24,40,.05)' }}
+            label={`${t(name)} (${orders.filter(FILTERS[name]).length})`} sx={{ height: 40, fontWeight: 700, borderRadius: 5, px: 0.75, border: '1px solid', borderColor: filter === name ? 'primary.main' : 'divider', boxShadow: (theme) => (filter === name ? `0 6px 14px -6px ${alpha(theme.palette.primary.main, 0.55)}` : '0 1px 2px rgba(16,24,40,.05)') }}
           />
         ))}
       </Stack>}

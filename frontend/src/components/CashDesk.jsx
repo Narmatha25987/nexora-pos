@@ -114,7 +114,7 @@ export default function CashDesk({ open, onClose, shift, hasPin, reload, setting
         {screen === 'home' && (
           <>
             {shift && (
-              <Box sx={{ background: 'linear-gradient(135deg, #F26B21 0%, #F5A623 100%)', borderRadius: 2, p: 2, mb: 2, color: '#fff' }}>
+              <Box sx={{ background: (theme) => `linear-gradient(135deg, ${theme.palette.primary.main} 0%, ${theme.palette.primary.light} 100%)`, borderRadius: 2, p: 2, mb: 2, color: '#fff' }}>
                 <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.9)' }}>{t("Your shift, opened {0}", [new Date(shift.openedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })])}</Typography>
                 <Box sx={{ mt: 1.5, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2 }}>
                   <div>

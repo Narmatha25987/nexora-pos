@@ -1,18 +1,27 @@
 import { useState } from 'react';
 import { Box, ButtonBase, Chip, LinearProgress, Snackbar, Stack, Typography } from '@mui/material';
-import { alpha, darken, lighten } from '@mui/material/styles';
+import { alpha, darken, lighten, useTheme } from '@mui/material/styles';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import Breadcrumb from './Breadcrumb.jsx';
 import { GROUP_ICONS, NAV_ICONS } from '../navIcons.jsx';
 import { t } from '../i18n.js';
 
 // Each available page gets its own accent so the screen has colour and the tiles are easy to tell apart.
+// The first tile follows the person's theme colour; the others stay mixed.
 const ACCENTS = ['#F97316', '#3B82F6', '#10B981', '#8B5CF6', '#EC4899', '#14B8A6', '#F59E0B', '#6366F1'];
+// Theme colours that look like one of the mixed ones: that tile takes orange instead, so no two look alike.
+const LOOKS_LIKE = { '#2563EB': '#3B82F6', '#1E8E5A': '#10B981', '#8B5CF6': '#8B5CF6', '#0E8C99': '#14B8A6' };
+const tileColour = (index, theme) => {
+  if (index === 0) return theme;
+  const colour = ACCENTS[index % ACCENTS.length];
+  return colour === LOOKS_LIKE[theme.toUpperCase()] ? ACCENTS[0] : colour;
+};
 
 // The landing page of a main module: a banner, then the pages that open, then the planned ones (dimmed, with the phase
 // that builds them: no fake pages). `group` is already filtered to what the person may open.
 export default function ModuleLanding({ group, lastPage, onHome, onOpen }) {
   const GroupIcon = GROUP_ICONS[group.key];
+  const themeColour = useTheme().palette.primary.main;
   const ready = group.items.filter((i) => i.status === 'ready');
   const planned = group.items.filter((i) => i.status !== 'ready');
   const [notice, setNotice] = useState('');
@@ -65,7 +74,7 @@ export default function ModuleLanding({ group, lastPage, onHome, onOpen }) {
             <Box component="ul" sx={{ listStyle: 'none', m: 0, mb: 4, p: 0, display: 'grid', gap: 2.5, gridAutoRows: '1fr', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))' }}>
               {ready.map((item, index) => {
                 const Icon = NAV_ICONS[item.icon];
-                const accent = ACCENTS[index % ACCENTS.length];
+                const accent = tileColour(index, themeColour);
                 const current = lastPage === item.key;
                 return (
                   <li key={item.key} style={{ display: 'flex', animation: 'riseIn .45s ease both', animationDelay: `${Math.min(index, 10) * 45}ms` }}>

@@ -5,10 +5,14 @@ Read this and README.md before changing anything. The 25 Dec section is the late
 ## 25 Dec - start here
 Branch `Development` (main branch `main`).
 - **Merge tables**: committed locally (aec390f), NOT pushed. The user wants to push at the end of the day.
-- **Split bill** and the **table orders popup**: built, NOT committed. Tests and frontend build pass.
+- **Split bill** and the **table orders popup**: committed (7d15d80), NOT pushed. Tests and frontend build pass.
 - Restart the backend after pulling (new routes), then Ctrl+Shift+R. No database change.
 
-**Next:** user finishes testing Split bill; commit; push. Both agreed steps (merge, split) are then done; the older POS to-do list is further below.
+**Next:** commit the colour fix and push (end of day). Both agreed steps (merge, split) are then done; the older POS to-do list is further below.
+
+**Theme colour fix (done 25 Dec, option 3 chosen by the user; not committed)**
+The first tile on a module screen follows the theme colour, the others stay mixed (`tileColour` in `components/ModuleLanding.jsx`). Button shadows, the Orders tab shadow and the till Home summary box follow the theme too. The logo, the kitchen display New column and chart colours were left alone.
+Checked in the app on the green theme (Finance, Masters). Not checked: other themes, dark mode, the login page, the shadows and the Home summary box.
 
 **Merge tables** (Tables > busy table > Merge tables, `POST /api/tables/merge`)
 - Unpaid orders of both tables at the same stage; nothing on hold; no manager PIN.
