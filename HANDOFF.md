@@ -1,16 +1,33 @@
-# Nexora Point of Sale - handoff notes (last updated 23 Dec 2026)
+# Nexora Point of Sale - handoff notes (last updated 25 Dec 2026)
 
-Read this and README.md before changing anything. The 23 Dec section is the latest; older sections below may be out of date.
+Read this and README.md before changing anything. The 25 Dec section is the latest; older sections below may be out of date.
 
-## 23 Dec - start here
-Branch `Development` (main branch `main`). All code work below is committed and pushed.
+## 25 Dec - start here
+Branch `Development` (main branch `main`).
+- **Merge tables**: committed locally (aec390f), NOT pushed. The user wants to push at the end of the day.
+- **Split bill** and the **table orders popup**: built, NOT committed. Tests and frontend build pass.
+- Restart the backend after pulling (new routes), then Ctrl+Shift+R. No database change.
 
-**Next, in this order (agreed with the user, one step at a time, test each in the app):**
-1. **Merge tables**: unpaid orders only; items combined into one order; the emptied order is kept as Cancelled, marked "Merged into #N"; New and Preparing/Ready orders wait until at the same stage.
-2. **Split bill**: pick items / quantities into a new numbered bill; a percentage discount applies to both; fixed discount, coupon or loyalty points must be removed first.
-No manager PIN for either.
+**Next:** user finishes testing Split bill; commit; push. Both agreed steps (merge, split) are then done; the older POS to-do list is further below.
 
-**25 Dec:** Merge tables is built (Tables > busy table > Merge tables, `POST /api/tables/merge`). Backend tests and frontend build pass; Tried in the app on the PC database (merge, change items, card payment, the three refusals): all worked. Not committed. Split bill not started. Same percentage discount stays a percentage; different discounts are kept as money. If the two bills have different customers, the kept table's customer stays.
+**Merge tables** (Tables > busy table > Merge tables, `POST /api/tables/merge`)
+- Unpaid orders of both tables at the same stage; nothing on hold; no manager PIN.
+- Items become one order on the chosen table (its oldest order number). Emptied orders are Cancelled, "Merged into #N". Paid orders still in the kitchen only change table.
+- Same percentage discount stays a percentage; different discounts are kept as a fixed amount (it does not follow an item). The kept table's customer stays.
+- Tried in the app: merge, change items, card payment, refusals. All worked.
+
+**Split bill** (order card > Split bill, `POST /api/orders/:id/split`)
+- Unpaid sent orders with 2 or more items. Pick quantities for the new numbered bill; same table and stage.
+- A percentage discount applies to both. Offers already on the bill are shared by item value. The customer stays on the first bill. Totals can differ by 0.001 from rounding.
+- Fixed discount, coupon or points must be removed first. Open point: they can only be removed while New or In preparation, so a Ready / Completed bill with one (also a merged one) cannot be split.
+- Seen in the app: #1017 split into #1020 on Table 5, 10% kept on both. Refusals are covered by backend tests only.
+
+**Table orders popup** (Tables > busy table > View orders, `components/TableOrdersDialog.jsx`)
+- Only that table's orders, with To pay total, item prices, discount, VAT and the order buttons. Not checked in dark mode or Arabic.
+
+**Small items noticed**
+- A cancelled "Merged into" order still shows Print KOT (prints an empty ticket).
+- Test orders from 25 Dec (#1010 onwards) are in the local database.
 
 **Done on 23 Dec**
 - Notification bell: list, then a centred popup with order details. Kitchen progress bar (Confirmed, Preparing, Ready, Completed) on order cards and the popup.

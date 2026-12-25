@@ -16,8 +16,10 @@ import CashDesk, { OpenShiftDialog } from './components/CashDesk.jsx';
 import CustomerDialog from './components/CustomerDialog.jsx';
 import PaymentDialog from './components/PaymentDialog.jsx';
 import Receipt from './components/Receipt.jsx';
-import TableGrid from './components/TableGrid.jsx';
+import TableGrid, { ordersAt } from './components/TableGrid.jsx';
 import TableActionsDialog from './components/TableActionsDialog.jsx';
+import SplitBillDialog from './components/SplitBillDialog.jsx';
+import TableOrdersDialog from './components/TableOrdersDialog.jsx';
 import CustomizeDrawer from './components/CustomizeDrawer.jsx';
 import KitchenTicket from './components/KitchenTicket.jsx';
 import OrdersView from './components/OrdersView.jsx';
@@ -90,6 +92,8 @@ export default function App({ active, view, onView, onLogout, can = () => true }
   }, []);
   const [busyTable, setBusyTable] = useState(null); // the busy table tapped on the Tables screen
   const [busyPick, setBusyPick] = useState(null);
+  const [tableView, setTableView] = useState(null); // the table whose orders are shown in a popup
+  const [splitting, setSplitting] = useState(null); // the order whose bill is being split
   // Kitchen status is refreshed while it matters.
   useEffect(() => {
     loadOrders(); // once at start too, for the held count and table status
@@ -354,11 +358,6 @@ export default function App({ active, view, onView, onLogout, can = () => true }
     else setTableNo(number);
   };
 
-  // Opens the tab that lists the table's bill: still in the kitchen, served but not paid, or on hold.
-  const showTableOrders = (open) => {
-    const inKitchen = open.some((o) => ['NEW', 'IN_PREPARATION', 'READY'].includes(o.status));
-    setOrderFilter(inKitchen ? 'Kitchen' : open.some((o) => o.status === 'HELD') ? 'Held' : 'Unpaid'); setView('Orders');
-  };
   const tableMoved = (from, to) => {
     setBusyTable(null);
     if (!sent && tableNo === from) setTableNo(to); // a resumed or changed order still in the cart
@@ -374,6 +373,14 @@ export default function App({ active, view, onView, onLogout, can = () => true }
     else if (!sent && tableNo === from) setTableNo(to);
     loadOrders();
     setMessage(t("Table {0} merged into table {1}: order #{2}.", [from, to, order.number]));
+  };
+
+  const billSplit = ({ order, newOrder: created }) => {
+    setSplitting(null);
+    // A cart showing this order still lists the moved items, so it is cleared.
+    if ([sent?.id, amending?.id].includes(order.id)) { setAmending(null); newOrder(); setView('Orders'); }
+    loadOrders();
+    setMessage(t("Bill #{0} split. New bill #{1}.", [order.number, created.number]));
   };
 
   const setStatus = async (order, status, extra) => {
@@ -517,7 +524,7 @@ export default function App({ active, view, onView, onLogout, can = () => true }
               onPick={(number, open) => {
                 if (open.length) {
                   if (can('orders.create')) setBusyTable({ number, open });
-                  else showTableOrders(open);
+                  else setTableView(number);
                   return;
                 }
                 if (sent) newOrder();
@@ -525,7 +532,7 @@ export default function App({ active, view, onView, onLogout, can = () => true }
               }}
             />
           ) : (
-            <OrdersView
+            <OrdersView onSplit={setSplitting}
               orders={orders} settings={settings} filter={orderFilter} onFilter={setOrderFilter}
               onStatus={(o, status) => (status === 'CANCELLED' ? cancelHeld(o) : setStatus(o, status))} onRefund={refundOrder} can={can} onPrint={printKot} onResume={resume} onReorder={orderAgain} onPay={payFromOrders} onBill={printBill}
             />
@@ -570,10 +577,26 @@ export default function App({ active, view, onView, onLogout, can = () => true }
         />
       )}
 
+      {tableView && active && (
+        /* Anything that opens its own window closes this one first. */
+        <TableOrdersDialog
+          table={tableView} orders={ordersAt(orders, tableView)} settings={settings} can={can} onClose={() => setTableView(null)}
+          onStatus={(o, status) => (status === 'CANCELLED' ? cancelHeld(o) : setStatus(o, status))}
+          onSplit={(o) => { setTableView(null); setSplitting(o); }}
+          onPay={(o) => { setTableView(null); payFromOrders(o); }}
+          onResume={(o) => { setTableView(null); resume(o); }}
+          onPrint={(o) => { setTableView(null); printKot(o); }}
+          onBill={(o) => { setTableView(null); printBill(o); }}
+          onRefund={(o) => { setTableView(null); refundOrder(o); }}
+        />
+      )}
+
+      {splitting && <SplitBillDialog order={splitting} settings={settings} onDone={billSplit} onClose={() => setSplitting(null)} />}
+
       {busyTable && active && (
         <TableActionsDialog
           from={busyTable.number} count={settings.tableCount} orders={orders}
-          onView={() => { showTableOrders(busyTable.open); setBusyTable(null); }}
+          onView={() => { setTableView(busyTable.number); setBusyTable(null); }}
           onMoved={tableMoved} onMerged={tableMerged} onClose={() => setBusyTable(null)}
         />
       )}

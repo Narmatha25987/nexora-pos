@@ -5,12 +5,15 @@ import { t } from '../i18n.js';
 
 export const OPEN_STATUSES = ['HELD', 'NEW', 'IN_PREPARATION', 'READY'];
 
+/** The orders that keep a table busy: on hold, in the kitchen, or served and not paid. */
+export const ordersAt = (orders, number) => orders.filter((o) => o.type === 'DINE_IN' && o.tableNo === number
+  && (o.status === 'HELD' || OPEN_STATUSES.includes(o.status) || (amountOwed(o) && !o.payment)));
+
 export default function TableGrid({ count, orders, selected, onPick }) {
   return (
     <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(110px, 1fr))', gap: 1.25 }}>
       {Array.from({ length: count }, (_, i) => String(i + 1)).map((number) => {
-        const open = orders.filter((o) => o.type === 'DINE_IN' && o.tableNo === number
-          && (o.status === 'HELD' || OPEN_STATUSES.includes(o.status) || (amountOwed(o) && !o.payment)));
+        const open = ordersAt(orders, number);
         const chosen = selected === number;
         return (
           <ButtonBase

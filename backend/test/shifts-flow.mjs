@@ -70,7 +70,11 @@ const prisma = {
     updateMany: async ({ where, data }) => { const o = db.orders.find((x) => x.id === where.id && (x.paymentMethod ?? null) === where.paymentMethod); if (!o) return { count: 0 }; Object.assign(o, data); return { count: 1 }; },
     update: async ({ where, data, include }) => { const o = db.orders.find((x) => x.id === where.id); Object.assign(o, data); return include?.lines ? { ...o, lines: db.lines.filter((l) => l.orderId === o.id) } : o; },
   },
-  orderLine: { updateMany: async ({ where, data }) => { db.lines.filter((l) => l.orderId === where.orderId).forEach((l) => Object.assign(l, data)); return {}; } },
+  orderLine: {
+    updateMany: async ({ where, data }) => { db.lines.filter((l) => l.orderId === where.orderId).forEach((l) => Object.assign(l, data)); return {}; },
+    update: async ({ where, data }) => Object.assign(db.lines.find((l) => l.id === where.id), data),
+    deleteMany: async ({ where }) => { db.lines = db.lines.filter((l) => !where.id.in.includes(l.id)); return {}; },
+  },
   $transaction: async (fn) => fn(prisma),
 };
 
@@ -212,6 +216,28 @@ try {
   assert.equal(emptied.status, 'CANCELLED');
   assert.equal(emptied.total, 0);
   assert.equal(emptied.cancelReason, `Merged into #${keep.number}`);
+
+  // ---- split a bill ----
+  const big = (await call('CASHIER', 'POST', '/api/orders', { type: 'DINE_IN', tableNo: '11', lines: [{ productId: 1, qty: 3, quantities: {} }] })).body;
+  const split = (items, role = 'CASHIER') => call(role, 'POST', `/api/orders/${big.id}/split`, { items });
+  const lineId = big.lines[0].id;
+  assert.equal((await split([{ lineId, qty: 3 }])).status, 400, 'the first bill cannot be emptied');
+  assert.equal((await split([])).status, 400);
+  assert.equal((await split([{ lineId, qty: 4 }])).status, 400);
+  assert.equal((await split([{ lineId, qty: 1 }], 'KITCHEN_STAFF')).status, 403);
+  const stored = db.orders.find((o) => o.id === big.id);
+  stored.discountAmount = 0.5;
+  assert.match(JSON.stringify((await split([{ lineId, qty: 1 }])).body), /fixed discount/);
+  Object.assign(stored, { discountAmount: 0, discountPercent: 10 });
+  const parts = await split([{ lineId, qty: 1 }]);
+  assert.equal(parts.status, 201, JSON.stringify(parts.body));
+  assert.deepEqual(parts.body.order.lines.map((l) => l.qty), [2]);
+  assert.deepEqual(parts.body.newOrder.lines.map((l) => l.qty), [1]);
+  assert.equal(parts.body.newOrder.tableNo, '11');
+  assert.equal(parts.body.newOrder.status, 'NEW');
+  assert.equal(parts.body.newOrder.discountPercent, 10);
+  assert.equal(parts.body.order.totals.total, 3.78);
+  assert.equal(parts.body.newOrder.totals.total, 1.89);
   console.log('shifts-flow: all checks passed');
 } finally {
   server.close();

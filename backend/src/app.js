@@ -311,6 +311,74 @@ export function createApp(prisma, { express, cors, jwtSecret }) {
     res.json({ order: orderJson(result.order), mergedIds: result.mergedIds });
   }));
 
+  // Chosen items (or part of their quantity) move to a new numbered bill at the same table and kitchen stage.
+  // A percentage discount applies to both bills. Fixed discounts, coupons and points cannot be shared out.
+  app.post('/api/orders/:id/split', needs('orders.create'), route(async (req, res) => {
+    const id = Number(req.params.id) || 0;
+    const items = Array.isArray(req.body?.items) ? req.body.items : [];
+    const { decimals, taxPercent } = await settings();
+    const result = await prisma.$transaction(async (tx) => {
+      const order = await tx.order.findUnique({ where: { id }, include: { lines: true } });
+      if (!order || ['HELD', 'CANCELLED'].includes(order.status) || order.paymentMethod) throw new BadRequest('Only an unpaid order that was sent can be split.');
+      if (Number(order.discountAmount || 0) > 0 || order.couponCode || order.pointsRedeemed > 0) {
+        throw new BadRequest('Remove the fixed discount, coupon or loyalty points before splitting this bill.');
+      }
+      // Claim the order, so a payment or change on another screen cannot slip in between.
+      const claimed = await tx.order.updateMany({ where: { id, status: order.status, paymentMethod: null, total: order.total }, data: { status: order.status } });
+      if (claimed.count === 0) throw new BadRequest('An order just changed on another screen. Try again.');
+
+      const wanted = new Map();
+      for (const item of items) {
+        const line = order.lines.find((l) => l.id === Number(item?.lineId));
+        const qty = Number(item?.qty);
+        if (!line || wanted.has(line.id) || !Number.isInteger(qty) || qty < 1 || qty > line.qty) throw new BadRequest('Choose the items for the new bill again.');
+        wanted.set(line.id, qty);
+      }
+      const moved = order.lines.filter((l) => wanted.has(l.id)).map((l) => ({
+        productId: l.productId, name: l.name, qty: wanted.get(l.id), basePrice: l.basePrice, unitPrice: l.unitPrice,
+        customization: l.customization, instructions: l.instructions, isFree: l.isFree,
+      }));
+      const kept = order.lines.map((l) => ({ ...l, qty: l.qty - (wanted.get(l.id) || 0) })).filter((l) => l.qty > 0);
+      if (!moved.length || !kept.length) throw new BadRequest('Each bill needs at least one item.');
+
+      // Offers already given are shared between the two bills by the value of the items.
+      const value = (lines) => lines.reduce((t, l) => t + Number(l.unitPrice) * l.qty, 0);
+      const share = value(order.lines) > 0 ? value(moved) / value(order.lines) : 0;
+      const round = (v) => Math.round(v * 10 ** decimals) / 10 ** decimals;
+      const promo = Number(order.promoDiscount || 0);
+      const movedPromo = round(promo * share);
+      const promos = (Array.isArray(order.promoDetails) ? order.promoDetails : []).map((p) => ({ all: p, moved: { ...p, amount: round(p.amount * share) } }));
+      const pct = Number(order.discountPercent);
+      const money = (lines, promoPart) => {
+        const t = cartTotals(lines.map((l) => ({ unitPrice: Number(l.unitPrice), qty: l.qty })), pct, taxPercent, decimals, { promo: promoPart });
+        return { subtotal: t.subtotal, discount: t.discount, tax: t.tax, total: t.total, promoDiscount: t.promo };
+      };
+
+      for (const line of order.lines.filter((l) => wanted.has(l.id))) {
+        const left = line.qty - wanted.get(line.id);
+        if (left > 0) await tx.orderLine.update({ where: { id: line.id }, data: { qty: left } });
+        else await tx.orderLine.deleteMany({ where: { id: { in: [line.id] } } });
+      }
+      const original = await tx.order.update({ where: { id }, include: { lines: true }, data: {
+        ...money(kept, round(promo - movedPromo)),
+        promoDetails: promos.map((p) => ({ ...p.all, amount: round(p.all.amount - p.moved.amount) })),
+      } });
+      // Same creation time, so the kitchen still sees how long the food has been waiting. The customer stays on the first bill.
+      const created = await tx.order.create({ include: { lines: true }, data: {
+        type: order.type, tableNo: order.tableNo, status: order.status, note: order.note, createdAt: order.createdAt, outletId: order.outletId ?? null,
+        createdById: req.user.id, createdByName: req.user.name,
+        discountPercent: pct, discountAmount: 0, discountPresetId: order.discountPresetId ?? null, discountReason: order.discountReason ?? null,
+        discountApprovedByName: order.discountApprovedByName ?? null,
+        ...money(moved, movedPromo), promoDetails: promos.map((p) => p.moved), couponCode: null, customerId: null, customerName: null,
+        lines: { create: moved },
+      } });
+      return { original, created };
+    });
+    const { original, created } = result;
+    await audit(prisma, req, { action: 'BILL_SPLIT', entity: 'Order', entityId: original.id, details: { from: 1000 + original.id, to: 1000 + created.id } });
+    res.status(201).json({ order: orderJson(original), newOrder: orderJson(created) });
+  }));
+
   app.patch('/api/orders/:id/status', needs('orders.status'), route(async (req, res) => {
     const id = Number(req.params.id) || 0;
     const to = req.body?.status;
