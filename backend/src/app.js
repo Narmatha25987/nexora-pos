@@ -182,7 +182,9 @@ export function createApp(prisma, { express, cors, jwtSecret }) {
     if (heldId || amendId) {
       // Replace a held order, or a sent order that is not billed yet. The condition stops two screens clashing.
       const id = Number(amendId || heldId) || 0;
-      const where = amendId ? { id, status: { in: ['NEW', 'IN_PREPARATION'] }, paymentMethod: null } : { id, status: 'HELD' };
+      // amendTotal is the bill the screen started from: if another screen merged items in since, saving would drop them.
+      const unchanged = req.body.amendTotal === undefined ? {} : { total: Number(req.body.amendTotal) };
+      const where = amendId ? { id, status: { in: ['NEW', 'IN_PREPARATION'] }, paymentMethod: null, ...unchanged } : { id, status: 'HELD' };
       order = await prisma.$transaction(async (tx) => {
         const claimed = await tx.order.updateMany({ where, data: amendId ? data : { ...data, createdAt: new Date() } });
         if (claimed.count === 0) throw new BadRequest(amendId ? 'This order can no longer be changed (ready, billed or cancelled).' : 'This held order was already sent or cancelled.');
@@ -222,14 +224,19 @@ export function createApp(prisma, { express, cors, jwtSecret }) {
     res.json(orders.map(orderJson));
   }));
 
-  // Guests change tables: every order that keeps the old table busy goes with them, paid or not, so food reaches them.
-  app.post('/api/tables/move', needs('orders.create'), route(async (req, res) => {
+  const busy = (o) => ['HELD', 'NEW', 'IN_PREPARATION', 'READY'].includes(o.status) || (o.status === 'COMPLETED' && !o.paymentMethod);
+  const tablePair = async (body) => {
     const { tableCount } = await settings();
-    const from = String(req.body?.from || '');
-    const to = String(req.body?.to || '');
+    const from = String(body?.from || '');
+    const to = String(body?.to || '');
     const valid = (n) => /^[1-9]\d*$/.test(n) && Number(n) <= tableCount;
     if (!valid(from) || !valid(to) || from === to) throw new BadRequest('Choose a different table.');
-    const busy = (o) => ['HELD', 'NEW', 'IN_PREPARATION', 'READY'].includes(o.status) || (o.status === 'COMPLETED' && !o.paymentMethod);
+    return { from, to };
+  };
+
+  // Guests change tables: every order that keeps the old table busy goes with them, paid or not, so food reaches them.
+  app.post('/api/tables/move', needs('orders.create'), route(async (req, res) => {
+    const { from, to } = await tablePair(req.body);
     const moved = await prisma.$transaction(async (tx) => {
       const at = async (tableNo) => (await tx.order.findMany({ where: { type: 'DINE_IN', tableNo } })).filter(busy);
       if ((await at(to)).length) throw new BadRequest(`Table ${to} is busy. Choose a free table.`);
@@ -240,6 +247,68 @@ export function createApp(prisma, { express, cors, jwtSecret }) {
     });
     await audit(prisma, req, { action: 'TABLE_MOVED', entity: 'Order', entityId: moved[0].id, details: { from, to, orders: moved.map((o) => 1000 + o.id) } });
     res.json({ from, to, moved: moved.length });
+  }));
+
+  // Two tables become one bill: the unpaid orders of both are combined into the oldest order of the table being joined.
+  // The emptied orders stay as cancelled records. Paid orders still in the kitchen only change table.
+  app.post('/api/tables/merge', needs('orders.create'), route(async (req, res) => {
+    const { from, to } = await tablePair(req.body);
+    const { decimals, taxPercent } = await settings();
+    const result = await prisma.$transaction(async (tx) => {
+      const at = async (tableNo) => (await tx.order.findMany({ where: { type: 'DINE_IN', tableNo }, include: { lines: true } })).filter(busy);
+      const source = await at(from);
+      const dest = await at(to);
+      const unpaid = (list) => list.filter((o) => !o.paymentMethod).sort((a, b) => a.id - b.id);
+      for (const [number, list] of [[from, source], [to, dest]]) {
+        if (!unpaid(list).length) throw new BadRequest(`Table ${number} has no unpaid order to merge.`);
+      }
+      const [target] = unpaid(dest);
+      const others = [...unpaid(source), ...unpaid(dest).slice(1)];
+      const all = [target, ...others];
+      if (all.some((o) => o.status === 'HELD')) throw new BadRequest('Send or cancel the order on hold first, then merge.');
+      if (all.some((o) => o.status !== target.status)) throw new BadRequest('The orders are at different stages. Merge them when they are all at the same stage.');
+      // Claim every order first, so a payment or change on another screen cannot slip in between.
+      for (const o of all) {
+        const claimed = await tx.order.updateMany({ where: { id: o.id, status: o.status, paymentMethod: null }, data: { tableNo: to } });
+        if (claimed.count === 0) throw new BadRequest('An order just changed on another screen. Try again.');
+      }
+      const lines = [];
+      for (const o of all) lines.push(...(await tx.order.findUnique({ where: { id: o.id }, include: { lines: true } })).lines);
+      const sum = (key) => Math.round(all.reduce((t, o) => t + Number(o[key] || 0), 0) * 1000) / 1000;
+      const first = (key) => all.map((o) => o[key]).find((v) => v !== null && v !== undefined && v !== '') ?? null;
+      // The same percentage everywhere stays a percentage; otherwise each discount is kept as the money it was worth.
+      const samePct = all.every((o) => Number(o.discountPercent) === Number(target.discountPercent) && (o.discountPresetId ?? null) === (target.discountPresetId ?? null));
+      const pct = samePct ? Number(target.discountPercent) : 0;
+      const amount = pct > 0 ? 0 : sum('discount');
+      const promo = sum('promoDiscount');
+      const promos = new Map();
+      for (const p of all.flatMap((o) => (Array.isArray(o.promoDetails) ? o.promoDetails : []))) {
+        const had = promos.get(p.id);
+        promos.set(p.id, had ? { ...had, amount: Math.round((had.amount + p.amount) * 1000) / 1000 } : p);
+      }
+      const totals = cartTotals(lines.map((l) => ({ unitPrice: Number(l.unitPrice), qty: l.qty })), pct, taxPercent, decimals, { promo, amount });
+      const customer = all.find((o) => o.customerId);
+      for (const o of others) {
+        await tx.orderLine.updateMany({ where: { orderId: o.id }, data: { orderId: target.id } });
+        await tx.order.update({ where: { id: o.id }, data: {
+          status: 'CANCELLED', cancelReason: `Merged into #${1000 + target.id}`, cancelledByName: req.user.name,
+          subtotal: 0, discount: 0, tax: 0, total: 0, discountPercent: 0, discountAmount: 0, discountPresetId: null, discountReason: null,
+          promoDiscount: 0, promoDetails: [], couponCode: null,
+        } });
+      }
+      const order = await tx.order.update({ where: { id: target.id }, include: { lines: true }, data: {
+        subtotal: totals.subtotal, discount: totals.discount, tax: totals.tax, total: totals.total,
+        discountPercent: pct, discountAmount: amount, discountPresetId: samePct ? target.discountPresetId ?? null : null,
+        discountReason: first('discountReason'), discountApprovedByName: first('discountApprovedByName'),
+        promoDiscount: promo, promoDetails: [...promos.values()], couponCode: first('couponCode'),
+        customerId: customer?.customerId ?? null, customerName: customer?.customerName ?? null,
+        note: [...new Set(all.map((o) => o.note).filter(Boolean))].join('; ').slice(0, 300) || null,
+      } });
+      for (const o of source.filter((x) => x.paymentMethod)) await tx.order.update({ where: { id: o.id }, data: { tableNo: to } });
+      return { order, mergedIds: others.map((o) => o.id) };
+    });
+    await audit(prisma, req, { action: 'TABLES_MERGED', entity: 'Order', entityId: result.order.id, details: { from, to, merged: result.mergedIds.map((id) => 1000 + id) } });
+    res.json({ order: orderJson(result.order), mergedIds: result.mergedIds });
   }));
 
   app.patch('/api/orders/:id/status', needs('orders.status'), route(async (req, res) => {
@@ -318,7 +387,8 @@ export function createApp(prisma, { express, cors, jwtSecret }) {
     // The old value is part of the condition, so two tills cannot bill the same order twice.
     // The payment, the points and the offer counts are saved together or not at all.
     const loyalty = await prisma.$transaction(async (tx) => {
-      const done = await tx.order.updateMany({ where: { id, paymentMethod: order.paymentMethod ?? null }, data });
+      // The total must still be the one that was charged: a table merge can change it.
+      const done = await tx.order.updateMany({ where: { id, paymentMethod: order.paymentMethod ?? null, status: { not: 'CANCELLED' }, total: order.total }, data });
       if (done.count === 0) throw new BadRequest('This order was just billed on another screen.');
       if (!order.paymentMethod) {
         // The ingredients of the sold items leave stock when the bill is first paid or put on credit.

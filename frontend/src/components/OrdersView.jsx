@@ -63,7 +63,7 @@ export default function OrdersView({ orders, settings, filter, onFilter, onStatu
               </>
             ) : (
               <>
-                {o.status === 'CANCELLED' && can('orders.create') && <Button variant="contained" onClick={() => onReorder(o)}>{t("Order again")}</Button>}
+                {o.status === 'CANCELLED' && o.lines.length > 0 && can('orders.create') && <Button variant="contained" onClick={() => onReorder(o)}>{t("Order again")}</Button>}
                 <Button variant="outlined" color="secondary" onClick={() => onPrint(o)}>{t("Print KOT")}</Button>
                 {amountOwed(o) && can('orders.pay') && <Button variant="contained" color="secondary" onClick={() => onPay(o)}>{o.payment ? t("Settle") : t("Pay")}</Button>}
                 {o.payment && o.status !== 'CANCELLED' && <Button variant="outlined" color="secondary" onClick={() => onBill(o)}>{t("Print bill")}</Button>}

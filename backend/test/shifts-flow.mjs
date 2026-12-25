@@ -68,8 +68,9 @@ const prisma = {
     findUnique: async ({ where }) => { const o = db.orders.find((x) => x.id === where.id); return o ? { ...o, lines: db.lines.filter((l) => l.orderId === o.id) } : null; },
     findMany: async ({ where = {} } = {}) => db.orders.filter((o) => match(o, where)).map((o) => ({ ...o })),
     updateMany: async ({ where, data }) => { const o = db.orders.find((x) => x.id === where.id && (x.paymentMethod ?? null) === where.paymentMethod); if (!o) return { count: 0 }; Object.assign(o, data); return { count: 1 }; },
-    update: async ({ where, data }) => { Object.assign(db.orders.find((x) => x.id === where.id), data); return db.orders.find((x) => x.id === where.id); },
+    update: async ({ where, data, include }) => { const o = db.orders.find((x) => x.id === where.id); Object.assign(o, data); return include?.lines ? { ...o, lines: db.lines.filter((l) => l.orderId === o.id) } : o; },
   },
+  orderLine: { updateMany: async ({ where, data }) => { db.lines.filter((l) => l.orderId === where.orderId).forEach((l) => Object.assign(l, data)); return {}; } },
   $transaction: async (fn) => fn(prisma),
 };
 
@@ -185,6 +186,32 @@ try {
   assert.equal(await status('KITCHEN_STAFF', 'POST', '/api/tables/move', { from: '2', to: '5' }), 403);
   assert.equal((await call('CASHIER', 'POST', '/api/tables/move', { from: '2', to: '5' })).body.moved, 1);
   assert.equal(db.orders.find((o) => o.id === seated.body.id).tableNo, '5');
+
+  // ---- merge two tables ----
+  const seat = async (tableNo) => (await call('CASHIER', 'POST', '/api/orders', { type: 'DINE_IN', tableNo, lines: [{ productId: 1, qty: 1, quantities: {} }] })).body;
+  const merge = (from, to, role = 'CASHIER') => call(role, 'POST', '/api/tables/merge', { from, to });
+  const keep = await seat('7');
+  const gone = await seat('8');
+  assert.equal((await merge('8', '8')).status, 400);
+  assert.equal((await merge('9', '7')).status, 400, 'nothing to merge');
+  assert.equal((await merge('8', '7', 'KITCHEN_STAFF')).status, 403);
+  db.orders.find((o) => o.id === gone.id).status = 'IN_PREPARATION';
+  assert.match(JSON.stringify((await merge('8', '7')).body), /different stages/);
+  db.orders.find((o) => o.id === gone.id).status = 'NEW';
+  // One order has 10% off, the other none: the discount is kept as money.
+  Object.assign(db.orders.find((o) => o.id === gone.id), { discountPercent: 10, discount: 0.2, tax: 0.09, total: 1.89 });
+  const merged = await merge('8', '7');
+  assert.equal(merged.status, 200, JSON.stringify(merged.body));
+  assert.equal(merged.body.order.id, keep.id);
+  assert.deepEqual(merged.body.mergedIds, [gone.id]);
+  assert.equal(merged.body.order.lines.length, 2);
+  assert.deepEqual(merged.body.order.totals, { subtotal: 4, discount: 0.2, tax: 0.19, total: 3.99, promoDiscount: 0, pointsDiscount: 0 });
+  assert.equal(merged.body.order.discountPercent, 0);
+  assert.equal(merged.body.order.discountAmount, 0.2);
+  const emptied = db.orders.find((o) => o.id === gone.id);
+  assert.equal(emptied.status, 'CANCELLED');
+  assert.equal(emptied.total, 0);
+  assert.equal(emptied.cancelReason, `Merged into #${keep.number}`);
   console.log('shifts-flow: all checks passed');
 } finally {
   server.close();

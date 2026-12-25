@@ -1,6 +1,34 @@
-# Nexora Point of Sale - handoff notes (last updated 19 Dec 2026)
+# Nexora Point of Sale - handoff notes (last updated 23 Dec 2026)
 
-Read this and README.md before changing anything.
+Read this and README.md before changing anything. The 23 Dec section is the latest; older sections below may be out of date.
+
+## 23 Dec - start here
+Branch `Development` (main branch `main`). All code work below is committed and pushed.
+
+**Next, in this order (agreed with the user, one step at a time, test each in the app):**
+1. **Merge tables**: unpaid orders only; items combined into one order; the emptied order is kept as Cancelled, marked "Merged into #N"; New and Preparing/Ready orders wait until at the same stage.
+2. **Split bill**: pick items / quantities into a new numbered bill; a percentage discount applies to both; fixed discount, coupon or loyalty points must be removed first.
+No manager PIN for either.
+
+**25 Dec:** Merge tables is built (Tables > busy table > Merge tables, `POST /api/tables/merge`). Backend tests and frontend build pass; Tried in the app on the PC database (merge, change items, card payment, the three refusals): all worked. Not committed. Split bill not started. Same percentage discount stays a percentage; different discounts are kept as money. If the two bills have different customers, the kept table's customer stays.
+
+**Done on 23 Dec**
+- Notification bell: list, then a centred popup with order details. Kitchen progress bar (Confirmed, Preparing, Ready, Completed) on order cards and the popup.
+- My Profile: six ready-made colour themes with a preview; menu and highlight colours under "Customise".
+- Product sold out: switch in Home > Product availability (migration `20261223000000_product_sold_out`). The server refuses new orders for a sold-out product.
+- Cash counting by OMR notes and coins (open shift, spot check, Close Till). Only the total is saved.
+- Kitchen display (KDS / KOT): full screen, New / Preparing / Ready columns, refreshes every 5 s, amber from 10 min, red from 20 min.
+- Modifiers work at the till (required and optional groups, extra charges). Set up in Masters > Modifiers.
+- "Order again" on cancelled orders only: copies the items into a new order at today's prices.
+- Tables: tapping a busy table offers View orders or Move table (free tables only, `POST /api/tables/move`). Picking a busy table for a new order asks "Same guests?".
+- The sent-order button is now "Add or change items" (was "Back: change ingredients").
+- Old failing shared tests fixed (Settings is Manager / Admin only).
+
+**Check / not verified**
+- On the PC: `npm run db:setup` in backend (stop the backend first, or Prisma cannot replace its engine file), restart it, then `npm run build` in frontend if the app is served from `dist`.
+- The choice from a modifier has not been checked on the printed ticket, bill or kitchen display.
+- Cash counting was not viewed on the Open shift and Close Till windows.
+- New Arabic and Hindi text is machine-written; a native speaker should check it.
 
 ## What this is
 A separate Point of Sale (Nexora Point of Sale) with recipe / ingredient customisation (Foodics-style restaurant and bakery).
@@ -63,7 +91,7 @@ Built after the Chrome fix, all tested with stand-in database tests only (`npm r
 - Tests: new `backend/test/pos-controls-flow.mjs`; discounts and permissions flow tests now send an approval token for cashier discounts. **3 shared tests fail and did before these changes** (`shared/permissions.test.js` x2, a navigation test): stale expectations, not looked at yet.
 - Run mode on the PC: the app is served by `vite preview` (built `frontend/dist`), so after any frontend change run `npm run build` in frontend and Ctrl+Shift+R.
 - Chrome menu freeze (22 Dec): turn off Chrome Settings > System > "Use graphics acceleration when available"; see the 22 Dec section below.
-- Still to do on the POS list: quick PIN login, product-level sold-out, denomination counting, modifiers at the POS, favourites / combos, kitchen display, table merge / transfer / split bill, Staff on Duty / Leftovers / Wastage payment types, offline message, customer display, outlet filter on Orders and Reports, printer settings, translation review.
+- Still to do on the POS list (updated 23 Dec): quick PIN login, favourites / combos, table merge / split bill, Staff on Duty / Leftovers / Wastage payment types, offline message, customer display, outlet filter on Orders and Reports, printer settings, translation review.
 
 ## Shifts, drawer and End of Day (19 Dec) - POS Home button
 Modelled on the Foodics sample POS. The "More" button on the POS action row is now **Home**.
@@ -157,7 +185,7 @@ Orders completed before payments existed show under Unpaid.
 
 ## Working notes for an assistant
 - Do not redesign; keep the layout. Theme is the Kayal / Nexora POS look (orange #F26B21, navy sidebar #1F2A3C, grey page, Inter font), changed on 15 Dec at the user's request. Improve in small steps and keep what works.
-- Never commit or share backend/.env. The folder is not a git repository, so take a copy before big changes.
+- Never commit or share backend/.env. The folder is a git repository; commit and push only when the user asks.
 - Database changes: add a new hand-written SQL migration under backend/prisma/migrations, then `npm run db:setup`.
 
 ## Home page and POS rename (18 Dec)

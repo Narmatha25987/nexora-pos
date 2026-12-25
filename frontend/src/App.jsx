@@ -195,7 +195,7 @@ export default function App({ active, view, onView, onLogout, can = () => true }
 
   const orderBody = (extra) => JSON.stringify({
     type: orderType, tableNo: orderType === 'DINE_IN' ? tableNo : '', note, discountPercent, discountAmount, discountPresetId: discountPreset?.id, lines,
-    customerId: customer?.id, heldId, amendId: amending?.id, couponCode, approvalToken: discountToken, ...extra,
+    customerId: customer?.id, heldId, amendId: amending?.id, amendTotal: amending?.totals.total, couponCode, approvalToken: discountToken, ...extra,
   });
 
   // Saves the order. If the discount approval has run out (it lasts 30 minutes) a manager is asked again.
@@ -364,6 +364,16 @@ export default function App({ active, view, onView, onLogout, can = () => true }
     if (!sent && tableNo === from) setTableNo(to); // a resumed or changed order still in the cart
     loadOrders();
     setMessage(t("Table {0} moved to table {1}.", [from, to]));
+  };
+
+  const tableMerged = (from, to, { order, mergedIds }) => {
+    setBusyTable(null);
+    // A cart showing one of these orders is out of date now, and saving it would undo the merge.
+    const affected = [order.id, ...mergedIds];
+    if ([sent?.id, amending?.id].some((id) => affected.includes(id))) { setAmending(null); newOrder(); setView('Tables'); }
+    else if (!sent && tableNo === from) setTableNo(to);
+    loadOrders();
+    setMessage(t("Table {0} merged into table {1}: order #{2}.", [from, to, order.number]));
   };
 
   const setStatus = async (order, status, extra) => {
@@ -564,7 +574,7 @@ export default function App({ active, view, onView, onLogout, can = () => true }
         <TableActionsDialog
           from={busyTable.number} count={settings.tableCount} orders={orders}
           onView={() => { showTableOrders(busyTable.open); setBusyTable(null); }}
-          onMoved={tableMoved} onClose={() => setBusyTable(null)}
+          onMoved={tableMoved} onMerged={tableMerged} onClose={() => setBusyTable(null)}
         />
       )}
 
