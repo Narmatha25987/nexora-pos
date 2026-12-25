@@ -18,6 +18,7 @@ const productInclude = { category: true, _count: { select: { recipe: true } } };
 const settingsJson = (s) => ({
   shopName: s.shopName, currencyCode: s.currencyCode, decimals: s.decimals, taxName: s.taxName,
   taxPercent: Number(s.taxPercent), tableCount: s.tableCount,
+  address: s.address || '', phone: s.phone || '', vatNumber: s.vatNumber || '', receiptFooter: s.receiptFooter || '', logo: s.logo || '',
 });
 
 const duplicate = (what) => (error) => {
@@ -213,8 +214,15 @@ export function adminRoutes(app, prisma, route) {
     const data = {
       shopName: text(b.shopName, 80), currencyCode: 'OMR', taxName: text(b.taxName, 20),
       decimals: 3, taxPercent: Number(b.taxPercent), tableCount: Number(b.tableCount),
+      address: text(b.address, 200), phone: text(b.phone, 40), vatNumber: text(b.vatNumber, 40), receiptFooter: text(b.receiptFooter, 200),
     };
     if (!data.shopName) throw new BadRequest('Shop name is required.');
+    // A request without a logo leaves the saved one alone; an empty one removes it.
+    if (b.logo !== undefined) {
+      const logo = String(b.logo || '');
+      if (logo && !(logo.length <= 90000 && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+=*$/.test(logo))) throw new BadRequest('Choose a smaller PNG or JPG logo.');
+      data.logo = logo;
+    }
     if (!(data.taxPercent >= 0 && data.taxPercent <= 100)) throw new BadRequest('Tax must be between 0 and 100.');
     if (!Number.isInteger(data.tableCount) || data.tableCount < 1 || data.tableCount > 200) throw new BadRequest('Tables must be between 1 and 200.');
     if (data.taxPercent > 0 && !data.taxName) throw new BadRequest('Enter a tax name (for example VAT).');

@@ -113,7 +113,12 @@ export default function App({ active, view, onView, onLogout, can = () => true }
     return () => { live = false; clearTimeout(timer); };
   }, [lines, couponCode, sent]);
 
-  useEffect(() => { if (ticket || bill) window.print(); }, [ticket, bill]);
+  useEffect(() => {
+    if (!ticket && !bill) return;
+    // The logo must be ready before printing, or the first bill can come out without it.
+    const logo = document.querySelector('#ticket img');
+    (logo ? logo.decode().catch(() => {}) : Promise.resolve()).then(() => window.print());
+  }, [ticket, bill]);
   // Only one thing is on paper at a time.
   const printKot = (order) => { setBill(null); setTicket({ ...order }); };
   const printBill = (order) => { setTicket(null); setBill({ ...order }); };

@@ -36,7 +36,7 @@ const prisma = {
     deleteMany: async ({ where }) => { db.rolePermissions = db.rolePermissions.filter((r) => r.role !== where.role); return { count: 1 }; },
   },
   auditLog: { create: async ({ data }) => { db.audit.push(data); return data; } },
-  setting: { findUnique: async () => db.setting },
+  setting: { findUnique: async () => db.setting, update: async ({ data }) => Object.assign(db.setting, data) },
   outlet: { findFirst: async () => ({ id: 1 }) },
   shift: { findFirst: async () => ({ id: 1 }) },
   product: { findMany: async () => db.products },
@@ -122,6 +122,19 @@ assert.equal(roles.body.catalog.length, NAV_GROUPS.length);
 assert.ok(roles.body.roles.every((r) => r.customized === false));
 
 // Changing a role: validation first.
+// Company details for the bill are saved with the shop settings, trimmed, and may be left empty.
+const company = await call('ADMIN', 'PUT', '/api/settings', { shopName: 'T', taxName: 'VAT', taxPercent: 5, tableCount: 12, address: ' Muscat ', vatNumber: 'OM123' });
+assert.equal(company.status, 200);
+assert.equal(company.body.address, 'Muscat');
+assert.equal(company.body.vatNumber, 'OM123');
+assert.equal(company.body.phone, '');
+const shop = { shopName: 'T', taxName: 'VAT', taxPercent: 5, tableCount: 12 };
+const logo = 'data:image/png;base64,iVBORw0KGgo=';
+assert.equal((await call('ADMIN', 'PUT', '/api/settings', { ...shop, logo })).body.logo, logo);
+assert.equal((await call('ADMIN', 'PUT', '/api/settings', shop)).body.logo, logo, 'kept when not sent');
+assert.equal(await status('ADMIN', 'PUT', '/api/settings', { ...shop, logo: 'https://example.com/a.png' }), 400);
+assert.equal(await status('ADMIN', 'PUT', '/api/settings', { ...shop, logo: `data:image/png;base64,${'A'.repeat(90000)}` }), 400);
+assert.equal((await call('ADMIN', 'PUT', '/api/settings', { ...shop, logo: '' })).body.logo, '');
 assert.equal(await status('ADMIN', 'PUT', '/api/roles/ADMIN/permissions', { permissions: [] }), 400);
 assert.equal(await status('ADMIN', 'PUT', '/api/roles/BOSS/permissions', { permissions: [] }), 400);
 assert.equal(await status('ADMIN', 'PUT', '/api/roles/CASHIER/permissions', { permissions: ['made.up'] }), 400);

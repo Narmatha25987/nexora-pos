@@ -9,7 +9,13 @@ export default function Receipt({ order, settings }) {
   const row = (label, value) => <tr><td>{label}</td><td style={{ textAlign: 'right' }}>{value}</td></tr>;
   return createPortal(
     <div id="ticket">
+      {settings.logo && <img src={settings.logo} alt="" style={{ display: 'block', maxWidth: '100%', maxHeight: 90, marginBottom: 6 }} />}
       <h2>{settings.shopName}</h2>
+      {(settings.address || settings.phone || settings.vatNumber) && (
+        <p style={{ whiteSpace: 'pre-line' }}>
+          {[settings.address, settings.phone && t("Phone: {0}", [settings.phone]), settings.vatNumber && t("VAT No: {0}", [settings.vatNumber])].filter(Boolean).join('\n')}
+        </p>
+      )}
       <p>{t("Bill #")}{order.number} · {new Date(payment.paidAt).toLocaleString(locale())}<br />
         {order.type === 'TAKEAWAY' ? t("Takeaway") : t("Table {0}", [order.tableNo])}{order.customerName ? ` · ${order.customerName}` : ''}{order.paidByName ? <><br />{t("Cashier: {0}", [order.paidByName])}</> : null}</p>
       <table style={{ width: '100%' }}>
@@ -41,7 +47,7 @@ export default function Receipt({ order, settings }) {
         </tbody>
       </table>
       {order.pointsEarned > 0 && <p>{t("Points earned:")} {order.pointsEarned}{order.pointsBalance != null ? (" " + t("· Balance: {0}", [order.pointsBalance])) : ''}</p>}
-      <p>{t("Thank you!")}</p>
+      <p style={{ whiteSpace: 'pre-line', textAlign: 'center', fontWeight: 700, fontSize: '1.15em', marginTop: 14 }}>{settings.receiptFooter || t("Thank you!")}</p>
     </div>,
     document.body,
   );

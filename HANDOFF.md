@@ -4,15 +4,23 @@ Read this and README.md before changing anything. The 25 Dec section is the late
 
 ## 25 Dec - start here
 Branch `Development` (main branch `main`).
-- **Merge tables**: committed locally (aec390f), NOT pushed. The user wants to push at the end of the day.
-- **Split bill** and the **table orders popup**: committed (7d15d80), NOT pushed. Tests and frontend build pass.
-- Restart the backend after pulling (new routes), then Ctrl+Shift+R. No database change.
+- All 25 Dec work (merge tables, split bill, table popup, theme colours, company details and logo) is committed and pushed.
+- Restart the backend after pulling, then Ctrl+Shift+R.
 
-**Next:** commit the colour fix and push (end of day). Both agreed steps (merge, split) are then done; the older POS to-do list is further below.
+**Start here tomorrow (26 Dec)**
+1. Stop the backend, `npm run db:setup`, start it again (two new migrations). Not confirmed as done.
+2. In the app: save Settings with a logo and details, then Print bill. Check the logo, details and the bold, centred bottom message. Then Remove logo and check again.
+3. Fix whatever the test shows. The older POS to-do list is further below.
 
-**Theme colour fix (done 25 Dec, option 3 chosen by the user; not committed)**
+**Theme colour fix (done 25 Dec, option 3 chosen by the user)**
 The first tile on a module screen follows the theme colour, the others stay mixed (`tileColour` in `components/ModuleLanding.jsx`). Button shadows, the Orders tab shadow and the till Home summary box follow the theme too. The logo, the kitchen display New column and chart colours were left alone.
 Checked in the app on the green theme (Finance, Masters). Not checked: other themes, dark mode, the login page, the shadows and the Home summary box.
+
+**Company details and Settings (25 Dec)**
+- Colour pickers removed from Settings; colours are only in My Profile.
+- Settings has logo upload / change / remove, address, phone, VAT registration number and bill message; they print on the bill (empty ones are left out; the bottom message is bold and centred). The logo is shrunk in the browser and stored as text in `Setting.logo`.
+- Migrations `20261225000000_company_details` and `20261225010000_shop_logo`: stop the backend, run `npm run db:setup`, start it again. NOT yet run on the PC database; saving and printing not tried in the app.
+- Not done: these details are not on the payslip or kitchen ticket; the app sidebar and login page keep the Nexora branding.
 
 **Merge tables** (Tables > busy table > Merge tables, `POST /api/tables/merge`)
 - Unpaid orders of both tables at the same stage; nothing on hold; no manager PIN.

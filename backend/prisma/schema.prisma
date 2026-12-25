@@ -16,6 +16,13 @@ model Setting {
   taxName      String  @default("VAT")
   taxPercent   Decimal @default(5) @db.Decimal(5, 2)
   tableCount   Int     @default(12)
+  // Company details printed on the bill. Empty ones are left out.
+  address       String @default("")
+  phone         String @default("")
+  vatNumber     String @default("")
+  receiptFooter String @default("")
+  // The shop's logo for the bill, a small PNG or JPEG kept as a data URL. Empty = no logo.
+  logo          String @default("")
 }
 
 // parentId: a subcategory sits under one top-level category (two levels only).
